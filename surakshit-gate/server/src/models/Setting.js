@@ -10,6 +10,11 @@ const DEFAULTS = {
   sessionName: '2026-27',
   dismissalTime: '12:00',
   repeatGraceMin: 2,
+  absentAlertTime: '09:00',
+  absentAlertEnabled: true,
+  leftInsideAfterMin: 30,
+  leftInsideEnabled: true,
+  weeklyOff: [0],
 };
 
 const settingSchema = new mongoose.Schema(
@@ -26,6 +31,13 @@ const settingSchema = new mongoose.Schema(
     dismissalTime: { type: String, default: DEFAULTS.dismissalTime, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
     // a repeat within this many minutes is treated as the guard scanning twice by mistake
     repeatGraceMin: { type: Number, default: DEFAULTS.repeatGraceMin, min: 0, max: 30 },
+    // "बच्चा नहीं आया": parents of children not scanned by this time get a message
+    absentAlertTime: { type: String, default: DEFAULTS.absentAlertTime, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
+    absentAlertEnabled: { type: Boolean, default: DEFAULTS.absentAlertEnabled },
+    // "अंदर रह गया": home time + N minutes, children without an exit scan -> list to principal
+    leftInsideAfterMin: { type: Number, default: DEFAULTS.leftInsideAfterMin, min: 5, max: 240 },
+    leftInsideEnabled: { type: Boolean, default: DEFAULTS.leftInsideEnabled },
+    weeklyOff: { type: [Number], default: DEFAULTS.weeklyOff }, // 0 = Sunday ... 6 = Saturday
     lastBackupAt: { type: Date, default: null },
   },
   { timestamps: true }

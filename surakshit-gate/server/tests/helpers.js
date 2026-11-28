@@ -17,7 +17,7 @@ const { createApp } = require('../src/app');
 const User = require('../src/models/User');
 
 const ctx = { mongod: null, app: null };
-const MODELS = ['User', 'Session', 'Student', 'Attendance', 'Pickup', 'Message', 'Alert', 'Parade', 'Setting', 'Audit'];
+const MODELS = ['User', 'Session', 'Student', 'Attendance', 'Pickup', 'Message', 'Alert', 'Parade', 'Setting', 'Audit', 'Holiday', 'Leave', 'DailyJob'];
 
 async function start() {
   ctx.mongod = await MongoMemoryServer.create();

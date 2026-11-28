@@ -4,6 +4,7 @@ const Setting = require('../models/Setting');
 const { refresh, OPEN } = require('./pickups');
 const { removeImage } = require('./photos');
 const { createBackup } = require('./backup');
+const daily = require('./daily');
 
 // expire pickups, raise "no response" alerts
 async function tickPickups() {
@@ -46,7 +47,7 @@ function start() {
       console.error('[scheduler]', fn.name, e.message);
     }
   };
-  const t1 = setInterval(() => run(tickPickups), 30 * 1000);
+  const t1 = setInterval(() => { run(tickPickups); run(daily.runAbsent); run(daily.runLeftInside); }, 30 * 1000);
   const t2 = setInterval(() => {
     run(dailyBackup);
     run(cleanupPhotos);

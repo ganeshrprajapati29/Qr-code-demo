@@ -15,6 +15,7 @@ export const roleLabel = (r) => t(ROLES[r] || r);
 export const ROLE_KEYS = Object.keys(ROLES);
 const MSG = {
   queued: ['भेजा जा रहा है', '⏳', 'muted'],
+  pending: ['ऑफिस से WhatsApp भेजना बाकी', '⏳', 'amber'],
   sent: ['भेजा गया', '✓', 'muted'],
   delivered: ['पहुँचा', '✓✓', 'muted'],
   read: ['देख लिया', '✓✓', 'blue'],

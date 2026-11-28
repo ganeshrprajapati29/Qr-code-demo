@@ -253,7 +253,7 @@ test('3.7 principal page: counts, class-wise, absent list, parade green/red, mon
 
   const principal = await as('principal');
   const r = (await principal.get('/api/reports/today').expect(200)).body;
-  assert.deepEqual(r.totals, { total: 4, present: 3, inside: 2, left: 1, absent: 1 });
+  assert.deepEqual(r.totals, { total: 4, present: 3, inside: 2, left: 1, absent: 1, onLeave: 0 });
   const c5 = r.classes.find((c) => c.className === '5A');
   assert.equal(c5.present, 2);
   assert.equal(c5.absent, 1);

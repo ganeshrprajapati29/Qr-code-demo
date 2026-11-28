@@ -6,9 +6,10 @@ const { str, className } = require('../utils/validate');
 const { normalizePhone, isValidPhone } = require('../utils/phone');
 const { requireRole } = require('../middleware/auth');
 const { saveImage, removeImage, sendImage } = require('../services/photos');
-const { newCardToken, qrContent, reissueCard } = require('../services/cards');
+const { newCardToken, newCardNo, newLinkCode, qrContent, reissueCard, blockCard } = require('../services/cards');
 const { parseCsv, mapHeader } = require('../services/csv');
 const { audit } = require('../services/audit');
+const { raise } = require('../services/alerts');
 
 const router = express.Router();
 const managers = requireRole('admin', 'principal');
@@ -24,12 +25,17 @@ function shape(s, { withCard = false } = {}) {
     guardianLang: s.guardianLang || 'hi',
     photoUrl: s.photo ? `/api/students/${s._id}/photo?v=${encodeURIComponent(s.photo)}` : null,
     cardVersion: s.cardVersion,
+    cardNo: s.cardNo,
     cardIssuedAt: s.cardIssuedAt,
+    cardBlocked: s.cardBlocked,
+    cardBlockedAt: s.cardBlockedAt,
+    cardBlockedBy: s.cardBlockedBy,
+    telegramLinked: (s.telegramChats || []).length,
     phoneStatus: s.phoneStatus,
     phoneStatusNote: s.phoneStatusNote,
     active: s.active,
   };
-  if (withCard) o.qr = qrContent(s.cardToken);
+  if (withCard && !s.cardBlocked) o.qr = qrContent(s.cardToken); // a blocked card is never printed
   return o;
 }
 
@@ -81,7 +87,54 @@ router.get('/cards', managers, async (req, res) => {
     filter._id = { $in: ids };
   }
   const list = await Student.find(filter).sort({ className: 1, rollNo: 1, name: 1 }).collation({ locale: 'en', numericOrdering: true });
-  res.json({ students: list.map((s) => shape(s, { withCard: true })) });
+  const working = list.filter((s) => !s.cardBlocked);
+  res.json({ students: working.map((s) => shape(s, { withCard: true })), blocked: list.length - working.length });
+});
+
+// ---- Telegram: invite links for parents ----
+const telegram = require('../services/telegram');
+function inviteText(s, link, school) {
+  return s.guardianLang === 'en'
+    ? `${school}: Get free messages about ${s.name} (Class ${s.className}) on Telegram — arrival, leaving, absence and safe pickup. Open this link and tap START: ${link}`
+    : `${school}: ${s.name} (क्लास ${s.className}) के आने, जाने, न आने और सुरक्षित पिकअप के मैसेज Telegram पर मुफ्त पाएँ। यह लिंक खोलकर START दबाएँ: ${link}`;
+}
+
+// GET /api/students/telegram-invites?class=5A -> invite links (send them once on WhatsApp)
+router.get('/telegram-invites', managers, async (req, res) => {
+  const filter = { active: true };
+  if (typeof req.query.class === 'string' && req.query.class) filter.className = req.query.class.toUpperCase();
+  const list = await Student.find(filter).sort({ className: 1, rollNo: 1, name: 1 }).collation({ locale: 'en', numericOrdering: true });
+  const school = (await require('../models/Setting').get()).schoolName;
+  const { waLink } = require('../services/notify');
+  const out = [];
+  for (const s of list) {
+    const link = await telegram.deepLink(`p_${s.tgLinkCode}`);
+    out.push({ id: String(s._id), name: s.name, className: s.className, guardianPhone: s.guardianPhone, linked: s.telegramChats.length, link, waUrl: link ? waLink(s.guardianPhone, inviteText(s, link, school)) : null });
+  }
+  res.json({ botReady: telegram.enabled(), bot: await telegram.username(), students: out });
+});
+
+router.get('/:id/telegram', managers, async (req, res) => {
+  const s = await load(req.params.id);
+  const link = await telegram.deepLink(`p_${s.tgLinkCode}`);
+  const school = (await require('../models/Setting').get()).schoolName;
+  const { waLink } = require('../services/notify');
+  res.json({
+    botReady: telegram.enabled(),
+    link,
+    waUrl: link ? waLink(s.guardianPhone, inviteText(s, link, school)) : null,
+    chats: s.telegramChats.map((c) => ({ name: c.name, linkedAt: c.linkedAt })),
+  });
+});
+
+// new link + disconnect everyone (e.g. phone lost)
+router.post('/:id/telegram/reset', managers, async (req, res) => {
+  const s = await load(req.params.id);
+  s.tgLinkCode = newLinkCode();
+  s.telegramChats = [];
+  await s.save();
+  await audit(req, 'telegram.reset', s.name);
+  res.json({ ok: true, link: await telegram.deepLink(`p_${s.tgLinkCode}`) });
 });
 
 router.get('/:id', managers, async (req, res) => {
@@ -105,6 +158,8 @@ router.post('/', managers, async (req, res) => {
     guardianPhone: phone(b.guardianPhone),
     guardianLang: lang(b.guardianLang),
     cardToken: newCardToken(),
+    cardNo: newCardNo(),
+    tgLinkCode: newLinkCode(),
   };
   if (b.photo) data.photo = await saveImage('students', b.photo);
   const s = await Student.create(data);
@@ -144,7 +199,7 @@ router.delete('/:id', managers, async (req, res) => {
   if (!s.active) return res.json({ ok: true });
   s.active = false;
   s.removedAt = new Date();
-  await reissueCard(s); // revokes the printed card
+  await blockCard(s, req.user.name); // the printed card stops working
   await audit(req, 'student.remove', `${s.name} (${s.className})`);
   res.json({ ok: true });
 });
@@ -158,12 +213,22 @@ router.post('/:id/restore', managers, async (req, res) => {
   res.json({ student: shape(s, { withCard: true }) });
 });
 
-// lost card -> old QR blocked, new QR issued
+// "कार्ड बंद करें": one tap, the printed card stops working at once
+router.post('/:id/block-card', managers, async (req, res) => {
+  const s = await load(req.params.id);
+  if (s.cardBlocked) throw new HttpError(409, 'यह कार्ड पहले से बंद है');
+  await blockCard(s, req.user.name);
+  await audit(req, 'card.block', `${s.name} (${s.className}) ${s.cardNo}`);
+  await raise('card_blocked', { student: s._id, className: s.className }, { student: s.name, cls: s.className, cardNo: s.cardNo, by: req.user.name }, 'card_blocked', { notifyStaff: true });
+  res.json({ student: shape(s, { withCard: true }) });
+});
+
+// new card with a new QR and a new card ID; the old card stops working
 router.post('/:id/new-card', managers, async (req, res) => {
   const s = await load(req.params.id);
   if (!s.active) throw new HttpError(400, 'हटाए गए बच्चे का कार्ड नहीं बन सकता');
   await reissueCard(s);
-  await audit(req, 'card.reissue', `${s.name} (${s.className}) v${s.cardVersion}`);
+  await audit(req, 'card.reissue', `${s.name} (${s.className}) ${s.cardNo}`);
   res.json({ student: shape(s, { withCard: true }) });
 });
 
@@ -197,7 +262,7 @@ router.post('/import', managers, async (req, res) => {
   });
   if (ok.length > 2000) throw new HttpError(400, 'एक बार में 2000 बच्चों तक जोड़ें');
   if (dryRun || errors.length) return res.json({ dryRun: true, valid: ok.length, errors, preview: ok.slice(0, 5) });
-  const docs = await Student.insertMany(ok.map((d) => ({ ...d, cardToken: newCardToken() })));
+  const docs = await Student.insertMany(ok.map((d) => ({ ...d, cardToken: newCardToken(), cardNo: newCardNo(), tgLinkCode: newLinkCode() })));
   await audit(req, 'student.import', `${docs.length} बच्चे`);
   res.status(201).json({ imported: docs.length, errors: [] });
 });

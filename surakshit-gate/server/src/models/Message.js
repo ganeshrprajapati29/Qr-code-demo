@@ -1,7 +1,8 @@
 const mongoose = require('mongoose');
 
-const KINDS = ['arrival', 'exit', 'pickup_request', 'pickup_done', 'alert'];
-const STATUSES = ['queued', 'sent', 'delivered', 'read', 'failed'];
+const KINDS = ['arrival', 'exit', 'pickup_request', 'pickup_done', 'alert', 'absent'];
+// pending = waiting for the office to send it by hand on WhatsApp
+const STATUSES = ['queued', 'pending', 'sent', 'delivered', 'read', 'failed'];
 
 const messageSchema = new mongoose.Schema(
   {
@@ -16,6 +17,8 @@ const messageSchema = new mongoose.Schema(
     providerId: { type: String, default: null, index: true },
     status: { type: String, enum: STATUSES, default: 'queued' },
     error: { type: String, default: '' },
+    manualBy: { type: String, default: '' },
+    channels: { type: [String], default: [] }, // e.g. ['telegram'] or ['whatsapp-manual']
     sentAt: Date,
     deliveredAt: Date,
     readAt: Date,

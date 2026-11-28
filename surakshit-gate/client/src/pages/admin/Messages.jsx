@@ -4,7 +4,7 @@ import { Spinner, Ticks, Empty } from '../../ui/bits.jsx';
 import { dateTime, time } from '../../lib/format.js';
 import { t } from '../../i18n.jsx';
 
-const KIND = { arrival: 'आया', exit: 'निकला', pickup_request: 'पिकअप', pickup_done: 'सौंपा', alert: 'अलर्ट' };
+const KIND = { arrival: 'आया', exit: 'निकला', pickup_request: 'पिकअप', pickup_done: 'सौंपा', alert: 'अलर्ट', absent: 'नहीं आया' };
 
 export default function Messages() {
   const [data, setData] = useState(null);

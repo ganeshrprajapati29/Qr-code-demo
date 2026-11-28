@@ -52,6 +52,7 @@ function createApp() {
   app.use('/api/alerts', require('./routes/alerts'));
   app.use('/api/users', require('./routes/users'));
   app.use('/api/admin', require('./routes/admin'));
+  app.use('/api/calendar', require('./routes/calendar'));
   app.use('/api', notFound);
 
   if (config.clientDist && fs.existsSync(path.join(config.clientDist, 'index.html'))) {

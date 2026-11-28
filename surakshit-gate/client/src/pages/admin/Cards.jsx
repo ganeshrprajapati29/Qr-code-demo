@@ -14,6 +14,7 @@ export default function Cards() {
   const [progress, setProgress] = useState(null);
   const [preview, setPreview] = useState('');
   const [error, setError] = useState('');
+  const [blocked, setBlocked] = useState(0);
 
   useEffect(() => { get('/students/classes').then((r) => setClasses(r.classes)).catch((e) => setError(e.message)); }, []);
   useEffect(() => {
@@ -21,6 +22,7 @@ export default function Cards() {
     setPreview('');
     (async () => {
       const r = await get(`/students/cards${cls ? `?class=${cls}` : ''}`);
+      if (alive) setBlocked(r.blocked || 0);
       if (!r.students[0]) return;
       const me = await get('/auth/me');
       await document.fonts.load('800 40px Mukta');
@@ -55,6 +57,7 @@ export default function Cards() {
         {classes.map((c) => <button key={c.className} className={cls === c.className ? 'chip-btn on' : 'chip-btn'} onClick={() => setCls(c.className)}>{c.className} ({c.count})</button>)}
       </div>
       {preview ? <img className="card-preview" src={preview} alt={t('कार्ड का नमूना')} /> : <div className="skeleton card-preview" />}
+      {blocked > 0 && <p className="alert alert-red tiny">{t('{n} बच्चों के कार्ड बंद हैं — वे इस PDF में नहीं छपेंगे। उनके लिए “नया कार्ड बनाएँ” दबाएँ।', { n: blocked })}</p>}
       <ErrorBox error={error} />
       <button className="btn btn-primary btn-lg btn-block mt" onClick={make} disabled={Boolean(progress)}>
         {progress ? t('बन रहा है… {a}/{b}', { a: progress[0], b: progress[1] }) : '⬇ ' + (cls ? t('क्लास {c} के कार्ड की PDF', { c: cls }) : t('सभी कार्ड की PDF'))}

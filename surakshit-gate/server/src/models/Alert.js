@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-const TYPES = ['wrong_otp', 'parent_denied', 'parent_no_response', 'message_failed', 'revoked_card', 'unknown_card', 'pickup_locked', 'repeat_scan'];
+const TYPES = ['wrong_otp', 'parent_denied', 'parent_no_response', 'message_failed', 'revoked_card', 'unknown_card', 'pickup_locked', 'repeat_scan', 'card_blocked', 'left_inside', 'absent_summary'];
 
 const alertSchema = new mongoose.Schema(
   {

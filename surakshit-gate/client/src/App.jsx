@@ -21,6 +21,8 @@ const Cards = lazy(() => import('./pages/admin/Cards.jsx'));
 const Users = lazy(() => import('./pages/admin/Users.jsx'));
 const Settings = lazy(() => import('./pages/admin/Settings.jsx'));
 const Messages = lazy(() => import('./pages/admin/Messages.jsx'));
+const WhatsAppQueue = lazy(() => import('./pages/admin/WhatsAppQueue.jsx'));
+const TelegramInvites = lazy(() => import('./pages/admin/TelegramInvites.jsx'));
 
 function Guard({ roles, children }) {
   const { user } = useAuth();
@@ -55,6 +57,8 @@ export default function App() {
             <Route path="/students" element={<Guard roles={OFFICE}><Students /></Guard>} />
             <Route path="/cards" element={<Guard roles={OFFICE}><Cards /></Guard>} />
             <Route path="/messages" element={<Guard roles={OFFICE}><Messages /></Guard>} />
+            <Route path="/whatsapp" element={<Guard roles={OFFICE}><WhatsAppQueue /></Guard>} />
+            <Route path="/telegram" element={<Guard roles={OFFICE}><TelegramInvites /></Guard>} />
             <Route path="/users" element={<Guard roles={['admin']}><Users /></Guard>} />
             <Route path="/settings" element={<Guard roles={['admin']}><Settings /></Guard>} />
             <Route path="/more" element={<More />} />

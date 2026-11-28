@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { get, post, put } from '../../api.js';
+import { get, post, put, del } from '../../api.js';
 import { Spinner, ErrorBox } from '../../ui/bits.jsx';
 import { useToast } from '../../ui/Toast.jsx';
 import { useAuth } from '../../auth.jsx';
@@ -22,6 +22,8 @@ export default function Settings() {
         schoolName: s.schoolName, officePhone: s.officePhone, otpTtlMin: Number(s.otpTtlMin), parentTimeoutMin: Number(s.parentTimeoutMin),
         pickupPhotoRetentionDays: Number(s.pickupPhotoRetentionDays), backupHour: Number(s.backupHour),
         dismissalTime: s.dismissalTime, repeatGraceMin: Number(s.repeatGraceMin),
+        absentAlertTime: s.absentAlertTime, absentAlertEnabled: s.absentAlertEnabled,
+        leftInsideAfterMin: Number(s.leftInsideAfterMin), leftInsideEnabled: s.leftInsideEnabled, weeklyOff: s.weeklyOff,
       });
       setS(r.settings);
       refresh();
@@ -48,14 +50,114 @@ export default function Settings() {
           <label className="field"><span>{t('छुट्टी का समय (इससे पहले दोबारा स्कैन = अलर्ट)')}</span><input type="time" value={s.dismissalTime} onChange={set('dismissalTime')} /></label>
           <label className="field"><span>{t('गलती से दोबारा स्कैन की छूट (मिनट)')}</span><input type="number" min="0" max="30" value={s.repeatGraceMin} onChange={set('repeatGraceMin')} /></label>
         </div>
-        <p className="tiny muted">{t('मैसेज का तरीका:')} <b>{s.messageProvider === 'whatsapp' ? 'WhatsApp Cloud API' : t('डेमो (असली मैसेज नहीं जाते)')}</b> · {t('सत्र')}: {s.sessionName}</p>
+        <h3 className="sub-title">🔔 {t('सुरक्षा अलर्ट')}</h3>
+        <div className="row-2">
+          <label className="field"><span>{t('“बच्चा नहीं आया” — इस समय तक स्कैन न हो तो माँ-बाप को मैसेज')}</span><input type="time" value={s.absentAlertTime} onChange={set('absentAlertTime')} /></label>
+          <label className="field"><span>{t('“अंदर रह गया” — छुट्टी के कितने मिनट बाद प्रिंसिपल को लिस्ट')}</span><input type="number" min="5" max="240" value={s.leftInsideAfterMin} onChange={set('leftInsideAfterMin')} /></label>
+        </div>
+        <div className="row gap wrap">
+          <label className="check"><input type="checkbox" checked={s.absentAlertEnabled} onChange={(e) => setS({ ...s, absentAlertEnabled: e.target.checked })} /> {t('“बच्चा नहीं आया” चालू')}</label>
+          <label className="check"><input type="checkbox" checked={s.leftInsideEnabled} onChange={(e) => setS({ ...s, leftInsideEnabled: e.target.checked })} /> {t('“अंदर रह गया” चालू')}</label>
+        </div>
+        <div className="field">
+          <span>{t('हर हफ़्ते की छुट्टी (इन दिनों अलर्ट नहीं)')}</span>
+          <div className="chips">
+            {WEEKDAYS.map((d, i) => (
+              <button type="button" key={d} className={s.weeklyOff.includes(i) ? 'chip-btn on' : 'chip-btn'} onClick={() => setS({ ...s, weeklyOff: s.weeklyOff.includes(i) ? s.weeklyOff.filter((x) => x !== i) : [...s.weeklyOff, i] })}>{t(d)}</button>
+            ))}
+          </div>
+        </div>
+        <p className="tiny muted">{t('मैसेज का तरीका:')} <b>{s.messageProvider === 'demo' ? t('डेमो (असली मैसेज नहीं जाते)') : t('Telegram (जुड़े माँ-बाप) + बाकी के लिए ऑफिस से WhatsApp')}</b> · {t('सत्र')}: {s.sessionName}</p>
         <ErrorBox error={error} />
         <button className="btn btn-primary">{t('सेव करें')}</button>
       </form>
+      <TelegramStatus tg={s.telegram} />
+      <Holidays />
+      <RunNow />
       <NewSession current={s.sessionName} />
       <Backups lastBackupAt={s.lastBackupAt} />
       <AuditLog />
     </div>
+  );
+}
+
+const WEEKDAYS = [ // i18n-keys
+ 'रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'];
+
+function TelegramStatus({ tg }) {
+  if (!tg) return null;
+  return (
+    <section className="card mt">
+      <div className="row between center-v"><b>✈️ {t('Telegram बॉट')}</b>
+        {tg.enabled ? <span className={`chip ${tg.lastError ? 'chip-amber' : 'chip-green'}`}>{tg.lastError ? t('दिक्कत') : t('चालू')}</span> : <span className="chip chip-grey">{t('सेट नहीं')}</span>}</div>
+      {tg.enabled ? (
+        <p className="tiny muted">@{tg.username || '…'}{tg.lastError && <span className="c-red"> · {tg.lastError}</span>}</p>
+      ) : (
+        <p className="tiny muted">{t('सर्वर पर TELEGRAM_BOT_TOKEN डालें (BotFather से) और सर्विस रीस्टार्ट करें।')}</p>
+      )}
+    </section>
+  );
+}
+
+function Holidays() {
+  const toast = useToast();
+  const [list, setList] = useState(null);
+  const [f, setF] = useState({ date: '', name: '' });
+  const load = useCallback(() => get('/calendar/holidays').then((r) => setList(r.holidays)), []);
+  useEffect(() => { load(); }, [load]);
+  async function add(e) {
+    e.preventDefault();
+    try {
+      await post('/calendar/holidays', f);
+      setF({ date: '', name: '' });
+      toast(t('छुट्टी जुड़ गई'));
+      load();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  }
+  return (
+    <section className="card mt" data-testid="holidays">
+      <b>📅 {t('स्कूल की छुट्टियाँ')}</b>
+      <p className="tiny muted">{t('इन दिनों “बच्चा नहीं आया” और “अंदर रह गया” अलर्ट नहीं जाएँगे।')}</p>
+      {list?.length > 0 && <ul className="mini-list">{list.map((h) => <li key={h.id}><span>{dateTime(`${h.date}T06:00:00Z`).split(',')[0]} · {h.name}</span><button className="link small" onClick={() => del(`/calendar/holidays/${h.id}`).then(load)}>{t('हटाएँ')}</button></li>)}</ul>}
+      <form className="leave-form" onSubmit={add}>
+        <input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} aria-label={t('तारीख')} required />
+        <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder={t('जैसे: दिवाली')} maxLength={80} required />
+        <button className="btn btn-outline btn-sm">{t('छुट्टी जोड़ें')}</button>
+      </form>
+    </section>
+  );
+}
+
+const REASON = { // i18n-keys
+  HOLIDAY: 'आज स्कूल की छुट्टी है', WEEKLY_OFF: 'आज हफ़्ते की छुट्टी है', ALREADY_DONE: 'आज यह पहले ही चल चुका है', NOT_YET: 'अभी समय नहीं हुआ' };
+
+function RunNow() {
+  const toast = useToast();
+  const [busy, setBusy] = useState('');
+  async function run(job) {
+    setBusy(job);
+    try {
+      const r = await post(`/admin/jobs/${job}`);
+      if (!r.ran) toast(t(REASON[r.reason] || r.reason), 'err');
+      else if (job === 'absent') toast(t('{n} बच्चों के माँ-बाप को “नहीं आया” मैसेज भेजा', { n: r.messaged }));
+      else toast(r.count ? t('{n} बच्चे अंदर रह गए — प्रिंसिपल को अलर्ट गया', { n: r.count }) : t('कोई बच्चा अंदर नहीं रहा ✓'));
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      setBusy('');
+    }
+  }
+  return (
+    <section className="card mt">
+      <b>▶ {t('अभी जाँच चलाएँ (डेमो/टेस्ट)')}</b>
+      <p className="tiny muted">{t('ये जाँच तय समय पर अपने आप चलती हैं। “बच्चा नहीं आया” दिन में एक ही बार जाता है।')}</p>
+      <div className="row gap wrap">
+        <button className="btn btn-outline btn-sm" disabled={Boolean(busy)} onClick={() => run('absent')}>{t('“बच्चा नहीं आया” अभी भेजें')}</button>
+        <button className="btn btn-outline btn-sm" disabled={Boolean(busy)} onClick={() => run('left-inside')}>{t('“अंदर रह गया” अभी जाँचें')}</button>
+      </div>
+    </section>
   );
 }
 

@@ -176,8 +176,11 @@ MONGO_URI=mongodb://127.0.0.1:$MONGO_PORT/surakshit_gate
 DATA_DIR=$BASE/data/app
 PUBLIC_URL=http://$DOMAIN
 CLIENT_DIST=
-# messages: demo (no real SMS/WhatsApp) | whatsapp
+# messages: demo (nothing real is sent) | auto (Telegram for parents who joined the bot,
+#           otherwise the office sends from the WhatsApp queue; WhatsApp Cloud API if WA_* is set)
 MESSAGE_PROVIDER=demo
+# Telegram bot token from @BotFather (keep it secret)
+TELEGRAM_BOT_TOKEN=
 # WhatsApp Cloud API (fill and set MESSAGE_PROVIDER=whatsapp)
 WA_TOKEN=
 WA_PHONE_NUMBER_ID=
@@ -196,6 +199,14 @@ configure_direct() {
   return 0
 }
 if [ $MODE = direct ]; then configure_direct; else set_env HOST 127.0.0.1; set_env CLIENT_DIST ""; fi
+# Telegram bot: pass TELEGRAM_BOT_TOKEN=... to this installer to switch it on (stored only in .env)
+if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
+  [[ "$TELEGRAM_BOT_TOKEN" =~ ^[0-9]+:[A-Za-z0-9_-]{30,}$ ]] || die "TELEGRAM_BOT_TOKEN does not look like a BotFather token"
+  set_env TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"
+  set_env MESSAGE_PROVIDER auto
+  echo "Telegram bot token saved; messages: auto (Telegram + office WhatsApp queue)"
+fi
+grep -q '^TELEGRAM_BOT_TOKEN=' $ENVF || echo 'TELEGRAM_BOT_TOKEN=' >> $ENVF
 ln -sfn $ENVF $BASE/app/server/.env
 chmod 640 $ENVF
 chown -R $RUN_USER:$RUN_USER $BASE/shared $BASE/repo $BASE/data/app

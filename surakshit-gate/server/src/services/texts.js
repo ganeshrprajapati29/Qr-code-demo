@@ -28,6 +28,12 @@ const t = {
       ? `${school}: ${name} was handed over to ${picker} at ${time}. OTP was correct.`
       : `${school}: ${name} को ${time} पर ${picker} को सौंपा गया। OTP सही था।`,
   }),
+  absent: ({ school, name, cls, time }, lang) => ({
+    vars: [name, cls, time, school],
+    text: lang === 'en'
+      ? `${school}: ${name} (Class ${cls}) has not reached school by ${time} today. If your child is on leave or unwell, please inform the school.`
+      : `${school}: ${name} (क्लास ${cls}) आज ${time} तक स्कूल नहीं पहुँचे। अगर छुट्टी है या तबीयत ठीक नहीं है तो स्कूल को बताएँ।`,
+  }),
   alert: ({ school, text, textEn }, lang) => ({
     vars: [lang === 'en' ? textEn || text : text, school],
     text: `⚠ ${school}: ${lang === 'en' ? textEn || text : text}`,

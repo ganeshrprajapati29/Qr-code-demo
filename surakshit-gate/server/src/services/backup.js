@@ -10,7 +10,7 @@ const gunzip = promisify(zlib.gunzip);
 const { EJSON } = mongoose.mongo.BSON;
 
 // everything except login sessions
-const COLLECTIONS = ['users', 'students', 'attendances', 'pickups', 'messages', 'alerts', 'parades', 'settings', 'audits'];
+const COLLECTIONS = ['users', 'students', 'attendances', 'pickups', 'messages', 'alerts', 'parades', 'settings', 'audits', 'holidays', 'leaves', 'dailyjobs'];
 const NAME_RE = /^\d{4}-\d{2}-\d{2}_\d{4}(-\d{2})?(_[a-z-]+)?$/;
 
 function stamp(d = new Date()) {

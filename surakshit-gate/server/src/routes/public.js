@@ -2,7 +2,7 @@ const express = require('express');
 const { rateLimit } = require('express-rate-limit');
 const Pickup = require('../models/Pickup');
 const Student = require('../models/Student');
-const { raise } = require('../services/alerts');
+const { parentDecision } = require('../services/pickupDecision');
 const Setting = require('../models/Setting');
 const HttpError = require('../utils/httpError');
 const { sha256 } = require('../utils/crypto');
@@ -75,21 +75,8 @@ router.get('/pickup/:token/photo/:which', async (req, res) => {
 // POST /api/public/pickup/:token/decision { decision: 'yes' | 'no' }
 router.post('/pickup/:token/decision', async (req, res) => {
   const p = await byToken(req.params.token);
-  const decision = req.body?.decision;
-  if (!['yes', 'no'].includes(decision)) throw new HttpError(400, 'हाँ या नहीं चुनें');
-  if (p.status === 'expired') throw new HttpError(410, 'समय खत्म हो गया। स्कूल से नया लिंक माँगें।', { reason: 'EXPIRED' });
-  if (p.status !== 'awaiting_parent') throw new HttpError(409, p.decision ? 'आपका जवाब पहले ही दर्ज हो चुका है' : 'यह पिकअप अब खुला नहीं है', { reason: 'DECIDED' });
-  // atomic: the first answer wins
-  const updated = await Pickup.findOneAndUpdate(
-    { _id: p._id, status: 'awaiting_parent' },
-    { decision, decisionAt: new Date(), decisionBy: 'parent', status: decision === 'yes' ? 'approved' : 'denied', linkOpenedAt: p.linkOpenedAt || new Date() },
-    { returnDocument: 'after' }
-  );
-  if (!updated) throw new HttpError(409, 'आपका जवाब पहले ही दर्ज हो चुका है', { reason: 'DECIDED' });
-  if (decision === 'no') {
-    await raise('parent_denied', { student: p.student, pickup: p._id, className: p.className }, { student: p.studentName, cls: p.className, picker: p.pickerName });
-  }
-  res.json({ ok: true, status: updated.status, decision });
+  const updated = await parentDecision(p, req.body?.decision, 'link');
+  res.json({ ok: true, status: updated.status, decision: updated.decision });
 });
 
 module.exports = router;

@@ -6,7 +6,7 @@ import Camera from '../../ui/Camera.jsx';
 import { Photo, Spinner, Empty, ErrorBox } from '../../ui/bits.jsx';
 import { useToast } from '../../ui/Toast.jsx';
 import { fileToDataUrl } from '../../lib/image.js';
-import { downloadCardsPdf } from '../../lib/cards.js';
+import { CardPanel, TelegramPanel, LeavePanel } from '../../ui/StudentPanels.jsx';
 import { t } from '../../i18n.jsx';
 
 export default function Students() {
@@ -61,6 +61,8 @@ export default function Students() {
                   <div className="tiny muted">{t('क्लास')} {s.className}{s.rollNo && ` · ${t('रोल')} ${s.rollNo}`} · {s.guardianPhone}{s.guardianLang === 'en' && ' · EN'}</div>
                 </div>
                 {s.phoneStatus === 'failed' && <span className="chip chip-red" title={s.phoneStatusNote}>{t('नंबर ⚠')}</span>}
+                {s.cardBlocked && <span className="chip chip-red">{t('कार्ड बंद')}</span>}
+                {s.telegramLinked > 0 && <span className="chip chip-blue" title="Telegram">✈️</span>}
                 {!s.photoUrl && <span className="chip chip-amber">{t('फोटो नहीं')}</span>}
                 <i className="muted" aria-hidden="true">›</i>
               </button>
@@ -105,17 +107,6 @@ function StudentForm({ student, onClose, onSaved }) {
       setBusy(false);
     }
   }
-  async function newCard() {
-    if (!confirm(t('पुराना कार्ड हमेशा के लिए बंद हो जाएगा और नया QR बनेगा। आगे बढ़ें?'))) return;
-    try {
-      const r = await post(`/students/${student.id}/new-card`);
-      setFull(r.student);
-      toast(t('नया कार्ड बना — पुराना कार्ड बंद'));
-      await downloadCardsPdf([r.student], `card-${r.student.name}.pdf`);
-    } catch (e) {
-      toast(e.message, 'err');
-    }
-  }
   async function remove() {
     if (!confirm(t('{name} को सूची से हटाएँ? उनका कार्ड बंद हो जाएगा (पुराना रिकॉर्ड रहेगा)।', { name: student.name }))) return;
     await del(`/students/${student.id}`);
@@ -157,14 +148,12 @@ function StudentForm({ student, onClose, onSaved }) {
           <ErrorBox error={error} />
           <button className="btn btn-primary btn-lg" disabled={busy}>{busy ? t('सेव हो रहा है…') : t('सेव करें')}</button>
           {student && full && (
-            <div className="card subtle">
-              <b>{t('QR कार्ड')}</b> <span className="muted tiny">({t('वर्ज़न {n}', { n: full.cardVersion })})</span>
-              <div className="row gap wrap mt-s">
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => downloadCardsPdf([full], `card-${full.name}.pdf`)}>{t('⬇ कार्ड PDF')}</button>
-                <button type="button" className="btn btn-outline btn-sm" onClick={newCard}>{t('कार्ड खो गया — नया बनाएँ')}</button>
-                <button type="button" className="btn btn-ghost-red btn-sm" onClick={remove}>{t('सूची से हटाएँ')}</button>
-              </div>
-            </div>
+            <>
+              <CardPanel student={full} onChange={setFull} />
+              <TelegramPanel student={full} />
+              <LeavePanel student={full} />
+              <button type="button" className="btn btn-ghost-red btn-sm" onClick={remove}>{t('सूची से हटाएँ')}</button>
+            </>
           )}
         </form>
       )}

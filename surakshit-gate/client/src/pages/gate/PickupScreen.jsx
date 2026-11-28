@@ -138,6 +138,10 @@ export default function PickupScreen() {
           {p.officePhone && <a className="btn btn-outline mt" href={`tel:${p.officePhone}`}>📞 {t('ऑफिस को फोन करें')} ({p.officePhone})</a>}
         </div>
       )}
+      {m?.via === 'manual' && m.status === 'pending' && showOtp && (
+        <div className="banner banner-amber" data-testid="manual-notice"><b>💬 {t('माँ-बाप Telegram पर नहीं जुड़े')}</b><span>{t('ऑफिस (प्रिंसिपल/एडमिन) WhatsApp से फोटो-लिंक और OTP भेजेगा। ऑफिस को बताएँ।')}</span>
+          {p.officePhone && <a className="btn btn-outline btn-sm mt" href={`tel:${p.officePhone}`}>📞 {t('ऑफिस को फोन करें')}</a>}</div>
+      )}
       {m?.status === 'failed' && showOtp && (
         <div className="banner banner-red"><b>{t('मैसेज माँ-बाप तक नहीं पहुँचा')}</b><span>{t('नंबर गलत या बंद हो सकता है। ऑफिस से संपर्क करें।')}</span></div>
       )}

@@ -3,6 +3,8 @@ import { get, put } from '../../api.js';
 import { Spinner, ErrorBox, Empty } from '../../ui/bits.jsx';
 import { useToast } from '../../ui/Toast.jsx';
 import { Parade } from '../reports/Today.jsx';
+import Modal from '../../ui/Modal.jsx';
+import { LeavePanel } from '../../ui/StudentPanels.jsx';
 import { time } from '../../lib/format.js';
 import { t } from '../../i18n.jsx';
 
@@ -28,6 +30,7 @@ export default function Teacher() {
 
 function ClassParade({ c, onSaved }) {
   const toast = useToast();
+  const [leaveFor, setLeaveFor] = useState(null);
   const [count, setCount] = useState(c.parade ? String(c.parade.count) : '');
   const [busy, setBusy] = useState(false);
   async function save(e) {
@@ -64,13 +67,15 @@ function ClassParade({ c, onSaved }) {
           {c.students.map((s) => (
             <li key={s.id}>
               <span>{s.rollNo && <small className="muted">{s.rollNo}. </small>}{s.name}</span>
-              <span className={s.state === 'inside' ? 'c-green' : s.state === 'left' ? 'muted' : 'c-red'}>
-                {s.state === 'inside' ? t('अंदर ({time})', { time: time(s.inAt) }) : s.state === 'left' ? t('निकल गया {time}', { time: time(s.outAt) }) : t('नहीं आया')}
+              <span className={s.state === 'inside' ? 'c-green' : s.state === 'left' || s.state === 'leave' ? 'muted' : 'c-red'}>
+                {s.state === 'inside' ? t('अंदर ({time})', { time: time(s.inAt) }) : s.state === 'left' ? t('निकल गया {time}', { time: time(s.outAt) }) : s.state === 'leave' ? t('छुट्टी पर') : t('नहीं आया')}
+                {' '}<button type="button" className="link small" onClick={() => setLeaveFor(s)}>🏖</button>
               </span>
             </li>
           ))}
         </ul>
       </details>
+      {leaveFor && <Modal title={t('{name} की छुट्टी', { name: leaveFor.name })} onClose={() => { setLeaveFor(null); onSaved(); }}><LeavePanel student={leaveFor} /></Modal>}
     </div>
   );
 }

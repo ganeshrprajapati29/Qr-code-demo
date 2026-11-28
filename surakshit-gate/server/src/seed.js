@@ -9,7 +9,7 @@ const User = require('./models/User');
 const Student = require('./models/Student');
 const Attendance = require('./models/Attendance');
 const Setting = require('./models/Setting');
-const { newCardToken } = require('./services/cards');
+const { newCardToken, newCardNo, newLinkCode } = require('./services/cards');
 const { saveRaw } = require('./services/photos');
 const { dayKey } = require('./utils/time');
 
@@ -37,7 +37,7 @@ async function run() {
   await mongoose.connect(config.mongoUri);
   const reset = process.argv.includes('--reset');
   if (reset) {
-    for (const c of ['users', 'sessions', 'students', 'attendances', 'pickups', 'messages', 'alerts', 'parades', 'audits']) await mongoose.connection.db.collection(c).deleteMany({});
+    for (const c of ['users', 'sessions', 'students', 'attendances', 'pickups', 'messages', 'alerts', 'parades', 'audits', 'holidays', 'leaves', 'dailyjobs']) await mongoose.connection.db.collection(c).deleteMany({});
     await fs.rm(config.dirs.uploads, { recursive: true, force: true });
     console.log('[seed] wiped');
   }
@@ -57,7 +57,7 @@ async function run() {
     ];
     for (const p of people) {
       const password = process.env.SEED_PASSWORD || crypto.randomBytes(6).toString('base64url');
-      await User.create({ ...p, passwordHash: await bcrypt.hash(password, 11) });
+      await User.create({ ...p, passwordHash: await bcrypt.hash(password, 11), tgLinkCode: newLinkCode() });
       logins.push({ role: p.role, username: p.username, password });
     }
   }
@@ -71,7 +71,7 @@ async function run() {
         const photo = await saveRaw('students', `demo-${cls}-${i}.svg`, avatarSvg(name, COLORS[n % COLORS.length]));
         // fake numbers; the last child of 6B gets a "switched off" number to demo the alert
         const phone = cls === '6B' && i === count ? '9000000000' : `90000${String(10001 + n).slice(-5)}`; // never ends in 0000
-        docs.push({ name, className: cls, rollNo: String(i), guardianName: `${LAST[(n * 3) % LAST.length]} जी`, guardianPhone: phone, photo, cardToken: newCardToken() });
+        docs.push({ name, className: cls, rollNo: String(i), guardianName: `${LAST[(n * 3) % LAST.length]} जी`, guardianPhone: phone, photo, cardToken: newCardToken(), cardNo: newCardNo(), tgLinkCode: newLinkCode() });
       }
     }
     const students = await Student.insertMany(docs);

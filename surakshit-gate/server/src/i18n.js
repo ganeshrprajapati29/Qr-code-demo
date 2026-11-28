@@ -21,6 +21,10 @@ const FIELDS = {
   'परेड गिनती': 'parade count',
   'नोट': 'note',
   'दोबारा स्कैन की छूट': 'repeat-scan grace minutes',
+  'अंदर रह गया अलर्ट के मिनट': 'left-inside alert minutes',
+  'तारीख': 'date',
+  'छुट्टी का नाम': 'holiday name',
+  'कारण': 'reason',
 };
 
 const DICT = {
@@ -108,6 +112,11 @@ const DICT = {
   'फोटो बहुत बड़ी है (1.5 MB तक)': 'Photo is too large (max 1.5 MB)',
   'फोटो फ़ाइल सही नहीं है': 'Photo file is not valid',
   'क्लास जैसे 5A, 6-B, Nursery लिखें': 'Write the class like 5A, 6-B, Nursery',
+  '“बच्चा नहीं आया” का समय HH:MM में लिखें (जैसे 09:00)': 'Enter the “Child not arrived” time as HH:MM (e.g. 09:00)',
+  'साप्ताहिक छुट्टी के दिन सही नहीं': 'Weekly off days are not valid',
+  'यह मैसेज पहले ही भेजा जा चुका है': 'This message has already been sent',
+  'छुट्टी की आख़िरी तारीख पहली तारीख से पहले नहीं हो सकती': 'The last day of leave cannot be before the first day',
+  'यह कार्ड पहले से बंद है': 'This card is already blocked',
 };
 
 const f = (hi) => FIELDS[hi] || hi;

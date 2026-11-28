@@ -61,6 +61,25 @@ router.get('/me', requireAuth, async (req, res) => {
   res.json({ user: req.user.toPublic(), school: { name: s.schoolName, officePhone: s.officePhone } });
 });
 
+// staff Telegram link (principal / admin get school alerts on Telegram)
+router.get('/telegram', requireAuth, async (req, res) => {
+  const telegram = require('../services/telegram');
+  if (!['admin', 'principal'].includes(req.user.role)) return res.json({ allowed: false });
+  if (!req.user.tgLinkCode) {
+    req.user.tgLinkCode = require('../services/cards').newLinkCode();
+    await req.user.save();
+  }
+  res.json({ allowed: true, botReady: telegram.enabled(), link: await telegram.deepLink(`s_${req.user.tgLinkCode}`), linked: Boolean(req.user.telegramChatId), name: req.user.telegramName });
+});
+
+router.post('/telegram/unlink', requireAuth, async (req, res) => {
+  req.user.telegramChatId = '';
+  req.user.telegramName = '';
+  req.user.tgLinkCode = require('../services/cards').newLinkCode();
+  await req.user.save();
+  res.json({ ok: true });
+});
+
 router.post('/password', requireAuth, async (req, res) => {
   const { current, next } = req.body || {};
   if (typeof current !== 'string' || typeof next !== 'string') throw new HttpError(400, 'पासवर्ड डालें');

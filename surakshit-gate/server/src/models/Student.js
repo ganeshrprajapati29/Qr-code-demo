@@ -12,6 +12,13 @@ const studentSchema = new mongoose.Schema(
     // QR card: random, unguessable; shows neither name nor number
     cardToken: { type: String, required: true, unique: true },
     cardVersion: { type: Number, default: 1 },
+    cardNo: { type: String, default: '' }, // short ID printed on the card, new for every card
+    cardBlocked: { type: Boolean, default: false }, // admin blocked the card; no working card until a new one is made
+    cardBlockedAt: { type: Date, default: null },
+    cardBlockedBy: { type: String, default: '' },
+    // Telegram: parents open t.me/<bot>?start=p_<tgLinkCode> to receive messages
+    tgLinkCode: { type: String, default: '' },
+    telegramChats: [{ chatId: String, name: String, linkedAt: Date, _id: false }],
     cardIssuedAt: { type: Date, default: Date.now },
     revokedCards: [{ tokenHash: String, revokedAt: Date, _id: false }],
     // last known state of the guardian's number (from message delivery)

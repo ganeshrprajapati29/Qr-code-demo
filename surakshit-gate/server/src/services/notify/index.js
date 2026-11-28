@@ -7,8 +7,20 @@ const texts = require('../texts');
 
 const providers = { demo: require('./demo'), whatsapp: require('./whatsapp') };
 const provider = () => providers[config.messages.provider] || providers.demo;
+const telegram = require('../telegram');
+const waApiReady = () => Boolean(config.whatsapp.token && config.whatsapp.phoneNumberId);
 
-const RANK = { queued: 0, sent: 1, delivered: 2, read: 3 };
+const RANK = { queued: 0, pending: 0, sent: 1, delivered: 2, read: 3 };
+
+// which way a parent message goes
+function route(student) {
+  const mode = config.messages.provider;
+  if (mode === 'demo') return 'demo';
+  if (telegram.enabled() && student?.telegramChats?.length) return 'telegram';
+  if (mode === 'whatsapp' || (mode === 'auto' && waApiReady())) return 'whatsapp';
+  return 'manual'; // office sends it by hand on WhatsApp (no API)
+}
+const waLink = (to, text) => `https://wa.me/91${to}?text=${encodeURIComponent(text)}`;
 
 // status never goes backwards (read -> delivered), failed is terminal
 async function updateStatus(msgOrId, status, { error = '', numberProblem = false, at = new Date() } = {}) {
@@ -43,13 +55,29 @@ async function updateStatus(msgOrId, status, { error = '', numberProblem = false
 }
 
 // Creates the message record and sends it in the background (gate screen never waits on the network).
-async function notify({ student, kind, data, pickup = null, to }) {
+async function notify({ student, kind, data, pickup = null, to, photoPath }) {
   const s = await Setting.get();
   const lang = student?.guardianLang === 'en' ? 'en' : 'hi';
   const { text, vars } = texts[kind]({ school: s.schoolName, ...data }, lang);
-  const p = provider();
-  const msg = await Message.create({ to: to || student.guardianPhone, student: student?._id, pickup, kind, text, lang, vars, provider: p.name, status: 'queued' });
+  const way = route(student);
+  const msg = await Message.create({ to: to || student.guardianPhone, student: student?._id, pickup, kind, text, lang, vars, provider: way, channels: [way], status: way === 'manual' ? 'pending' : 'queued' });
+  if (way === 'manual') return msg; // waits in the office's WhatsApp queue
+  const p = way === 'demo' ? providers.demo : providers.whatsapp;
   const job = (async () => {
+    if (way === 'telegram') {
+      try {
+        await telegram.sendToParents(student, msg, { photoPath });
+        await updateStatus(msg, 'delivered'); // Telegram accepted it for the parent's chat
+      } catch (e) {
+        // Telegram failed (bot blocked, network): never lose the message, hand it to the office queue
+        msg.provider = 'manual';
+        msg.channels = ['telegram-failed', 'manual'];
+        msg.status = 'pending';
+        msg.error = `Telegram: ${String(e.message).slice(0, 200)}`;
+        await msg.save();
+      }
+      return;
+    }
     try {
       const r = await p.send(msg);
       msg.providerId = r.providerId;
@@ -70,7 +98,7 @@ notify.flush = () => Promise.all([...notify.pending]);
 
 function shapeMessage(m) {
   if (!m) return null;
-  return { id: String(m._id), kind: m.kind, status: m.status, error: m.error, sentAt: m.sentAt, deliveredAt: m.deliveredAt, readAt: m.readAt, createdAt: m.createdAt };
+  return { id: String(m._id), kind: m.kind, status: m.status, via: m.provider, error: m.error, sentAt: m.sentAt, deliveredAt: m.deliveredAt, readAt: m.readAt, createdAt: m.createdAt };
 }
 
-module.exports = { notify, updateStatus, shapeMessage, provider };
+module.exports = { notify, updateStatus, shapeMessage, provider, route, waLink };

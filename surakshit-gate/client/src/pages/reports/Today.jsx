@@ -12,6 +12,7 @@ export default function Today() {
   const [r, setR] = useState(null);
   const [alerts, setAlerts] = useState([]);
   const [open, setOpen] = useState([]);
+  const [manual, setManual] = useState(0);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -20,6 +21,7 @@ export default function Today() {
       setR(rep);
       setAlerts(al.alerts);
       setOpen(pk.pickups.filter((p) => p.status === 'awaiting_parent' || p.status === 'approved'));
+      get('/admin/messages/manual').then((m) => setManual(m.messages.length)).catch(() => {});
       setError('');
     } catch (e) {
       setError(e.message);
@@ -55,12 +57,29 @@ export default function Today() {
         <input type="date" className="date-input" value={date} max={todayKey()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label={t('तारीख')} />
       </div>
 
+      {r.holiday && <div className="banner banner-grey"><b>📅 {t('आज छुट्टी: {name}', { name: r.holiday })}</b></div>}
+      {manual > 0 && (
+        <Link to="/whatsapp" className="banner banner-amber link-banner" data-testid="manual-banner">
+          <b>💬 {t('{n} मैसेज ऑफिस से WhatsApp पर भेजने बाकी', { n: manual })}</b>
+          <span>{t('इन माँ-बाप ने Telegram नहीं जोड़ा है — खोलकर एक-एक भेजें')} →</span>
+        </Link>
+      )}
+      {r.leftInside.length > 0 && (
+        <div className="banner banner-red" role="alert" data-testid="left-inside">
+          <b>🚨 {t('छुट्टी के बाद भी {n} बच्चे अंदर हैं', { n: r.leftInside.length })}</b>
+          <span>{t('इनका बाहर जाने का स्कैन नहीं हुआ — क्लास, बाथरूम, बस जाँचें:')}</span>
+          <ul className="mini-list">
+            {r.leftInside.map((s) => <li key={s.id}><span><b>{s.name}</b> · {s.className}{s.rollNo && ` · ${t('रोल')} ${s.rollNo}`}</span><small>{t('आया {time}', { time: time(s.inAt) })}</small></li>)}
+          </ul>
+        </div>
+      )}
       <div className="stats">
         <Stat label={t('कुल बच्चे')} value={tot.total} />
         <Stat label={t('आए')} value={tot.present} tone="green" />
         <Stat label={t('अभी स्कूल में')} value={tot.inside} tone="blue" />
         <Stat label={t('निकल गए')} value={tot.left} />
         <Stat label={t('नहीं आए')} value={tot.absent} tone="red" />
+        {tot.onLeave > 0 && <Stat label={t('छुट्टी पर')} value={tot.onLeave} />}
       </div>
 
       {open.length > 0 && (
@@ -121,6 +140,7 @@ export default function Today() {
             <span>{t('निकले {n}', { n: c.left })}</span>
           </div>
           <Parade c={c} />
+          {c.leaveList.length > 0 && <p className="tiny muted">🏖 {t('छुट्टी पर')}: {c.leaveList.map((x) => x.name).join(', ')}</p>}
           {c.absentList.length > 0 && (
             <details className="absent">
               <summary>{t('गैरहाज़िर ({n})', { n: c.absentList.length })}</summary>

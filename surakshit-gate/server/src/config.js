@@ -19,8 +19,15 @@ const config = {
   schedulerEnabled: process.env.SCHEDULER !== 'off',
 
   messages: {
-    provider: process.env.MESSAGE_PROVIDER || 'demo', // demo | whatsapp
+    // demo = nothing real is sent (demo phone screen)
+    // auto = Telegram for parents who joined the bot, else WhatsApp Cloud API if set up, else manual WhatsApp queue for the office
+    provider: process.env.MESSAGE_PROVIDER || 'demo',
     demoDeliverMs: num(process.env.DEMO_DELIVER_MS, 800),
+  },
+  telegram: {
+    token: process.env.TELEGRAM_BOT_TOKEN || '',
+    apiBase: (process.env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/+$/, ''),
+    polling: process.env.TELEGRAM_POLLING !== 'off',
   },
   whatsapp: {
     token: process.env.WA_TOKEN || '',
@@ -36,6 +43,7 @@ const config = {
       pickup_request: process.env.WA_TPL_PICKUP || 'pickup_request',
       pickup_done: process.env.WA_TPL_PICKUP_DONE || 'pickup_done',
       alert: process.env.WA_TPL_ALERT || 'gate_alert',
+      absent: process.env.WA_TPL_ABSENT || 'gate_absent',
     },
   },
 };

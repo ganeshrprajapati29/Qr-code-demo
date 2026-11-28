@@ -106,7 +106,7 @@ export async function drawCard(student, school) {
   if (student.rollNo) g.fillText(fit(g, t('रोल: {r}', { r: student.rollNo }), tw), tx, 340);
   g.font = font(400, 26);
   g.fillStyle = '#667';
-  g.fillText(fit(g, t('कार्ड नं. {n}', { n: student.cardVersion }), tw), tx, 400);
+  g.fillText(fit(g, t('कार्ड ID: {n}', { n: student.cardNo || student.cardVersion }), tw), tx, 400);
 
   // footer
   g.fillStyle = '#f4f5f8';

@@ -47,6 +47,7 @@ router.post('/', async (req, res) => {
     role: r,
     classes: r === 'teacher' ? classes(b.classes) : [],
     passwordHash: await bcrypt.hash(password(b.password), 11),
+    tgLinkCode: require('../services/cards').newLinkCode(),
   });
   await audit(req, 'user.add', `${u.username} (${u.role})`);
   res.status(201).json({ user: u.toPublic() });

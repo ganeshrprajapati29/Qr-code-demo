@@ -26,6 +26,12 @@ const shapeSettings = (s) => ({
   sessionName: s.sessionName,
   dismissalTime: s.dismissalTime,
   repeatGraceMin: s.repeatGraceMin,
+  absentAlertTime: s.absentAlertTime,
+  absentAlertEnabled: s.absentAlertEnabled,
+  leftInsideAfterMin: s.leftInsideAfterMin,
+  leftInsideEnabled: s.leftInsideEnabled,
+  weeklyOff: s.weeklyOff,
+  telegram: require('../services/telegram').status(),
   lastBackupAt: s.lastBackupAt,
   messageProvider: config.messages.provider,
 });
@@ -52,6 +58,17 @@ router.put('/settings', admin, async (req, res) => {
     s.dismissalTime = b.dismissalTime;
   }
   if (b.repeatGraceMin !== undefined) s.repeatGraceMin = int(b.repeatGraceMin, 'दोबारा स्कैन की छूट', { min: 0, max: 30 });
+  if (b.absentAlertTime !== undefined) {
+    if (typeof b.absentAlertTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.absentAlertTime)) throw new HttpError(400, '“बच्चा नहीं आया” का समय HH:MM में लिखें (जैसे 09:00)');
+    s.absentAlertTime = b.absentAlertTime;
+  }
+  if (b.absentAlertEnabled !== undefined) s.absentAlertEnabled = Boolean(b.absentAlertEnabled);
+  if (b.leftInsideAfterMin !== undefined) s.leftInsideAfterMin = int(b.leftInsideAfterMin, 'अंदर रह गया अलर्ट के मिनट', { min: 5, max: 240 });
+  if (b.leftInsideEnabled !== undefined) s.leftInsideEnabled = Boolean(b.leftInsideEnabled);
+  if (b.weeklyOff !== undefined) {
+    if (!Array.isArray(b.weeklyOff) || b.weeklyOff.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw new HttpError(400, 'साप्ताहिक छुट्टी के दिन सही नहीं');
+    s.weeklyOff = [...new Set(b.weeklyOff)].sort();
+  }
   if (s.parentTimeoutMin > s.otpTtlMin) throw new HttpError(400, 'जवाब का समय OTP के समय से ज़्यादा नहीं हो सकता');
   await s.save();
   await audit(req, 'settings.edit', Object.keys(b).join(', '));
@@ -134,6 +151,36 @@ router.get('/messages', requireRole('admin', 'principal'), async (req, res) => {
       createdAt: m.createdAt, sentAt: m.sentAt, deliveredAt: m.deliveredAt, readAt: m.readAt,
     })),
   });
+});
+
+// ---- manual WhatsApp queue (no WhatsApp API): the office opens WhatsApp with the text ready ----
+// Only principal/admin: pickup messages carry the OTP, which the guard must never see.
+router.get('/messages/manual', requireRole('admin', 'principal'), async (req, res) => {
+  const { waLink } = require('../services/notify');
+  const rows = await Message.find({ status: 'pending', provider: 'manual' }).sort({ kind: 1, createdAt: 1 }).limit(300).populate('student', 'name className');
+  const urgent = { pickup_request: 0, alert: 1, absent: 2, pickup_done: 3, exit: 4, arrival: 5 };
+  rows.sort((a, b) => (urgent[a.kind] ?? 9) - (urgent[b.kind] ?? 9) || a.createdAt - b.createdAt);
+  res.json({
+    messages: rows.map((m) => ({
+      id: String(m._id), to: m.to, kind: m.kind, text: m.text, error: m.error, createdAt: m.createdAt, waUrl: waLink(m.to, m.text),
+      student: m.student ? { id: String(m.student._id), name: m.student.name, className: m.student.className } : null,
+    })),
+  });
+});
+
+router.post('/messages/:id/manual-sent', requireRole('admin', 'principal'), async (req, res) => {
+  if (!/^[a-f0-9]{24}$/.test(String(req.params.id))) throw new HttpError(404, 'नहीं मिला');
+  const m = await Message.findOneAndUpdate({ _id: req.params.id, status: 'pending' }, { status: 'sent', sentAt: new Date(), manualBy: req.user.name }, { returnDocument: 'after' });
+  if (!m) throw new HttpError(409, 'यह मैसेज पहले ही भेजा जा चुका है');
+  res.json({ ok: true });
+});
+
+// ---- run a daily check now (demo / testing) ----
+router.post('/jobs/:job', requireRole('admin', 'principal'), async (req, res) => {
+  const daily = require('../services/daily');
+  if (req.params.job === 'absent') return res.json(await daily.runAbsent({ force: true }));
+  if (req.params.job === 'left-inside') return res.json(await daily.runLeftInside({ force: true }));
+  throw new HttpError(404, 'नहीं मिला');
 });
 
 // demo provider only: "parent's phone" opened the message

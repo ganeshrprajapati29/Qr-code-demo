@@ -20,10 +20,14 @@ function walk(dir) {
     if (/(?<![\w.])t\(/.test(src) && !/import \{[^}]*\bt\b[^}]*\} from '[./]+i18n\.jsx'/.test(src) && e.name !== 'i18n.jsx') noImport.push(path.relative(ROOT, p));
     for (const m of src.matchAll(/(?<![\w.])t\('((?:[^'\\]|\\.)*)'/g)) keys.add(m[1].replace(/\\n/g, '\n').replace(/\\'/g, "'"));
     if (RAW_TABLE_FILES.includes(e.name)) for (const m of src.matchAll(/'([^'\n]*[ऀ-ॿ][^'\n]*)'/g)) keys.add(m[1]);
+    // a key table marked `// i18n-keys` (that line and the next) is translated where it is shown
+    const marked = new Set();
+    src.split('\n').forEach((line, i) => { if (line.includes('// i18n-keys')) { marked.add(i); marked.add(i + 1); } });
+    src.split('\n').forEach((line, i) => { if (marked.has(i)) for (const m of line.matchAll(/'([^'\n]*[ऀ-ॿ][^'\n]*)'/g)) keys.add(m[1]); });
     // Hindi that is not inside t('...') (and not in a raw table file) is probably a missed string
     const stripped = src.replace(/(?<![\w.])t\('(?:[^'\\]|\\.)*'/g, "t(''");
     if (!RAW_TABLE_FILES.includes(e.name) && e.name !== 'i18n.jsx') {
-      stripped.split('\n').forEach((line, i) => { if (DEV.test(line) && !/^\s*(\/\/|\{\/\*)/.test(line) && !/<option value="hi">/.test(line) && !/TEMPLATE =/.test(line)) unwrapped.push(`${path.relative(ROOT, p)}:${i + 1}: ${line.trim().slice(0, 100)}`); });
+      stripped.split('\n').forEach((line, i) => { if (!marked.has(i) && DEV.test(line) &&!/^\s*(\/\/|\{\/\*)/.test(line) && !/<option value="hi">/.test(line) && !/TEMPLATE =/.test(line)) unwrapped.push(`${path.relative(ROOT, p)}:${i + 1}: ${line.trim().slice(0, 100)}`); });
     }
   }
 }

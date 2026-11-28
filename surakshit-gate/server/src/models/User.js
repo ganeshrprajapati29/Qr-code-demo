@@ -13,6 +13,9 @@ const userSchema = new mongoose.Schema(
     failedLogins: { type: Number, default: 0 },
     lockUntil: { type: Date, default: null },
     lastLoginAt: { type: Date, default: null },
+    tgLinkCode: { type: String, default: '' },
+    telegramChatId: { type: String, default: '' },
+    telegramName: { type: String, default: '' },
   },
   { timestamps: true }
 );
