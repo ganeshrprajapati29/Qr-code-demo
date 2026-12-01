@@ -354,3 +354,9 @@ img { max-width: 100%; }
 .list-row.urgent { background: var(--red-soft); }
 .banner .mini-list li { border-color: color-mix(in srgb, var(--red) 30%, transparent); }
 .banner .mini-list span, .banner .mini-list small { color: var(--text); }
+
+/* segmented switch (login: password / OTP) */
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); margin: 12px 0 4px; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 9px 6px; border-radius: 9px; font: inherit; font-weight: 700; color: var(--muted); cursor: pointer; }
+.seg button.on { background: var(--card); color: var(--text, inherit); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.verified { color: var(--green); font-weight: 700; }

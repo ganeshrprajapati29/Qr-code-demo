@@ -24,11 +24,15 @@ export function AuthProvider({ children }) {
     await post('/auth/login', { username, password });
     await refresh();
   };
+  const loginOtp = async (username, otp) => {
+    await post('/auth/otp/verify', { username, otp });
+    await refresh();
+  };
   const logout = async () => {
     await post('/auth/logout').catch(() => {});
     setState({ loading: false, user: null, school: null });
   };
-  return <Ctx.Provider value={{ ...state, login, logout, refresh }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ ...state, login, loginOtp, logout, refresh }}>{children}</Ctx.Provider>;
 }
 
 export const useAuth = () => useContext(Ctx);

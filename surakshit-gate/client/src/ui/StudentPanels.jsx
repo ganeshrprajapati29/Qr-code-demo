@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { get, post, del } from '../api.js';
 import { t } from '../i18n.jsx';
 import { useToast } from './Toast.jsx';
+import { useAuth } from '../auth.jsx';
 import { date as fmtDate, todayKey } from '../lib/format.js';
 import { downloadCardsPdf } from '../lib/cards.js';
 
@@ -57,6 +58,64 @@ export function CardPanel({ student, onChange }) {
 }
 
 // Telegram: invite the parents once, after that messages are automatic and free
+// parent's number check: SMS OTP goes to the parent, they tell it to the office
+export function PhoneVerifyPanel({ student, onChange }) {
+  const toast = useToast();
+  const { school } = useAuth();
+  const [sent, setSent] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!school?.smsOtp || !student.active) return null;
+  async function send() {
+    setError('');
+    setBusy(true);
+    try {
+      await post(`/students/${student.id}/verify-phone/send`);
+      setSent(true);
+      toast(t('OTP SMS भेजा गया'));
+    } catch (e) {
+      setError(e.message);
+    }
+    setBusy(false);
+  }
+  async function check(e) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      const r = await post(`/students/${student.id}/verify-phone`, { otp });
+      setSent(false);
+      setOtp('');
+      toast(t('नंबर पक्का हो गया'));
+      onChange?.(r.student);
+    } catch (err) {
+      setError(err.message);
+    }
+    setBusy(false);
+  }
+  return (
+    <div className="card subtle" data-testid="phone-verify">
+      <div className="row between center-v">
+        <b>📱 {t('माँ-बाप का नंबर')} {student.guardianPhone}</b>
+        {student.phoneVerifiedAt ? <span className="chip chip-green">{t('OTP से पक्का')}</span> : <span className="chip chip-amber">{t('पक्का नहीं')}</span>}
+      </div>
+      {!sent ? (
+        <>
+          <p className="tiny muted">{t('नंबर पर OTP का SMS जाएगा। माँ-बाप वह OTP ऑफिस को बताएँ — इससे पक्का होता है कि नंबर सही है।')}</p>
+          <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={send}>{student.phoneVerifiedAt ? t('दोबारा जाँचें') : t('OTP भेजकर नंबर जाँचें')}</button>
+        </>
+      ) : (
+        <form className="row gap center-v" onSubmit={check}>
+          <input className="otp-input" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" aria-label={t('OTP')} />
+          <button className="btn btn-primary btn-sm" disabled={busy || otp.length < 4}>{t('जाँचें')}</button>
+        </form>
+      )}
+      {error && <p className="alert alert-red small">{error}</p>}
+    </div>
+  );
+}
+
 export function TelegramPanel({ student }) {
   const toast = useToast();
   const [d, setD] = useState(null);

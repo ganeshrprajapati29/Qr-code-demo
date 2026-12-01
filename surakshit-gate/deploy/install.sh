@@ -186,6 +186,9 @@ TWILIO_ACCOUNT_SID=
 TWILIO_AUTH_TOKEN=
 TWILIO_WHATSAPP_FROM=
 TWILIO_TEST_TO=
+# apitxt.com SMS OTP (pickup OTP, staff OTP login, parent number check). SMS_TEST_TO = only this number gets SMS
+APITXT_AUTHKEY=
+SMS_TEST_TO=
 # signs the short-lived public photo links that Twilio downloads
 MEDIA_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 # WhatsApp Cloud API (fill and set MESSAGE_PROVIDER=whatsapp)
@@ -229,6 +232,16 @@ if [ -n "${TWILIO_ACCOUNT_SID:-}" ]; then
   echo "Twilio WhatsApp saved (test number: ${TWILIO_TEST_TO:-none}); messages: auto"
 fi
 for k in TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_WHATSAPP_FROM TWILIO_TEST_TO; do grep -q "^$k=" $ENVF || echo "$k=" >> $ENVF; done
+
+# apitxt SMS OTP: pass APITXT_AUTHKEY=... (and optionally SMS_TEST_TO=10-digit number) to switch it on
+if [ -n "${APITXT_AUTHKEY:-}" ]; then
+  [[ "$APITXT_AUTHKEY" =~ ^[A-Za-z0-9_-]{20,100}$ ]] || die "APITXT_AUTHKEY does not look like an apitxt key"
+  [[ -z "${SMS_TEST_TO:-}" || "$SMS_TEST_TO" =~ ^[6-9][0-9]{9}$ ]] || die "SMS_TEST_TO should be a 10-digit Indian mobile number"
+  set_env APITXT_AUTHKEY "$APITXT_AUTHKEY"
+  set_env SMS_TEST_TO "${SMS_TEST_TO:-}"
+  echo "apitxt SMS OTP saved (test number: ${SMS_TEST_TO:-none, all parents get SMS})"
+fi
+for k in APITXT_AUTHKEY SMS_TEST_TO APITXT_SENDER APITXT_ROUTE APITXT_PE_ID APITXT_TPL_ARRIVAL APITXT_TPL_EXIT APITXT_TPL_ABSENT APITXT_TPL_PICKUP_DONE; do grep -q "^$k=" $ENVF || echo "$k=" >> $ENVF; done
 ln -sfn $ENVF $BASE/app/server/.env
 chmod 640 $ENVF
 chown -R $RUN_USER:$RUN_USER $BASE/shared $BASE/repo $BASE/data/app

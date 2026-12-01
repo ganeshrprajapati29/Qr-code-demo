@@ -24,6 +24,14 @@ function classes(v) {
   if (!Array.isArray(v)) throw new HttpError(400, 'क्लास की सूची सही नहीं');
   return [...new Set(v.map(className))];
 }
+function mobileOf(v) {
+  if (v === undefined || v === null || v === '') return '';
+  const { normalizePhone, isValidPhone } = require('../utils/phone');
+  const p = normalizePhone(typeof v === 'string' || typeof v === 'number' ? v : '');
+  if (!isValidPhone(p)) throw new HttpError(400, 'सही 10 अंकों का मोबाइल नंबर डालें');
+  return p;
+}
+
 async function load(id) {
   if (!mongoose.isValidObjectId(id)) throw new HttpError(404, 'यूज़र नहीं मिला');
   const u = await User.findById(id);
@@ -46,6 +54,7 @@ router.post('/', async (req, res) => {
     username,
     role: r,
     classes: r === 'teacher' ? classes(b.classes) : [],
+    mobile: mobileOf(b.mobile),
     passwordHash: await bcrypt.hash(password(b.password), 11),
     tgLinkCode: require('../services/cards').newLinkCode(),
   });
@@ -63,6 +72,7 @@ router.patch('/:id', async (req, res) => {
     u.role = role(b.role);
   }
   if (b.classes !== undefined) u.classes = classes(b.classes);
+  if (b.mobile !== undefined) u.mobile = mobileOf(b.mobile);
   if (u.role !== 'teacher') u.classes = [];
   if (b.active !== undefined) {
     if (self && b.active === false) throw new HttpError(400, 'आप खुद का लॉगिन बंद नहीं कर सकते');

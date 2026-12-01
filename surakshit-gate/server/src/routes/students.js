@@ -33,6 +33,7 @@ function shape(s, { withCard = false } = {}) {
     telegramLinked: (s.telegramChats || []).length,
     phoneStatus: s.phoneStatus,
     phoneStatusNote: s.phoneStatusNote,
+    phoneVerifiedAt: s.phoneVerifiedAt,
     active: s.active,
   };
   if (withCard && !s.cardBlocked) o.qr = qrContent(s.cardToken); // a blocked card is never printed
@@ -89,6 +90,24 @@ router.get('/cards', managers, async (req, res) => {
   const list = await Student.find(filter).sort({ className: 1, rollNo: 1, name: 1 }).collation({ locale: 'en', numericOrdering: true });
   const working = list.filter((s) => !s.cardBlocked);
   res.json({ students: working.map((s) => shape(s, { withCard: true })), blocked: list.length - working.length });
+});
+
+// ---- parent's number check: OTP by SMS, the parent tells it to the office ----
+const PHONE_OTP = { hash: 'phoneOtpHash', exp: 'phoneOtpExp', tries: 'phoneOtpTries' };
+router.post('/:id/verify-phone/send', managers, async (req, res) => {
+  const s = await load(req.params.id);
+  const r = await require('../services/otp').issue(s, PHONE_OTP, s.guardianPhone, 4);
+  res.json({ ok: true, to: s.guardianPhone, ttlMin: r.ttlMin });
+});
+router.post('/:id/verify-phone', managers, async (req, res) => {
+  const s = await load(req.params.id);
+  await require('../services/otp').check(s, PHONE_OTP, req.body?.otp);
+  s.phoneVerifiedAt = new Date();
+  s.phoneStatus = 'ok';
+  s.phoneStatusNote = '';
+  await s.save();
+  await audit(req, 'student.phone.verified', `${s.name} ${s.guardianPhone}`);
+  res.json({ student: shape(s, { withCard: true }) });
 });
 
 // ---- Telegram: invite links for parents ----
@@ -180,6 +199,7 @@ router.patch('/:id', managers, async (req, res) => {
       s.guardianPhone = p;
       s.phoneStatus = 'unknown';
       s.phoneStatusNote = '';
+      s.phoneVerifiedAt = null; // a new number must be checked again
     }
   }
   if (b.guardianLang !== undefined) s.guardianLang = lang(b.guardianLang);

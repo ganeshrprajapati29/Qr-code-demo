@@ -16,6 +16,7 @@ const { saveImage, sendImage } = require('../services/photos');
 const { notify } = require('../services/notify');
 const { seal } = require('../services/otpVault');
 const svc = require('../services/pickups');
+const sms = require('../services/sms');
 
 const router = express.Router();
 const gateStaff = requireRole('guard', 'admin', 'principal');
@@ -61,6 +62,21 @@ async function issueOtp(p, student, settings) {
     photo: p.photo ? { kind: 'pickups', name: p.photo } : undefined, // Twilio WhatsApp attaches it via a signed link
   });
   p.message = msg._id;
+  // the OTP also goes by SMS to the parent's phone (works without internet / WhatsApp)
+  p.otpSms = { status: 'none' };
+  if (sms.enabled()) {
+    try {
+      const r = await sms.sendOtp(student.guardianPhone, otp);
+      p.otpSms = r.skipped ? { status: 'skipped', error: 'test mode', at: new Date() } : { status: 'sent', requestId: r.requestId, at: new Date() };
+    } catch (e) {
+      p.otpSms = { status: 'failed', error: String(e.message).slice(0, 160), at: new Date() };
+      if (e.numberProblem) {
+        await raise('message_failed', { student: student._id, pickup: p._id, className: student.className }, {
+          student: student.name, cls: student.className, phone: student.guardianPhone, reasonHi: 'OTP SMS नहीं गया — नंबर गलत', reasonEn: 'OTP SMS not sent — wrong number',
+        });
+      }
+    }
+  }
   await p.save();
 }
 

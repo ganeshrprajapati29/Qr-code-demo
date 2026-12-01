@@ -9,6 +9,7 @@ const providers = { demo: require('./demo'), whatsapp: require('./whatsapp') };
 const provider = () => providers[config.messages.provider] || providers.demo;
 const telegram = require('../telegram');
 const twilio = require('./twilio');
+const sms = require('../sms');
 const { signedPhotoUrl } = require('../mediaLink');
 const waApiReady = () => Boolean(config.whatsapp.token && config.whatsapp.phoneNumberId);
 
@@ -64,6 +65,14 @@ async function notify({ student, kind, data, pickup = null, to, photoPath, photo
   const { text, vars } = texts[kind]({ school: s.schoolName, ...data }, lang);
   const way = route(student);
   const msg = await Message.create({ to: to || student.guardianPhone, student: student?._id, pickup, kind, text, lang, vars, provider: way, channels: [way], status: way === 'manual' ? 'pending' : 'queued' });
+  // extra SMS copy (apitxt sendMsg) when the client's DLT template for this kind is configured
+  if (way !== 'demo' && msg.to && sms.dltReady(kind)) {
+    const j = sms.sendMsg([msg.to], text, kind)
+      .then((r) => { if (!r.skipped) return Message.updateOne({ _id: msg._id }, { $addToSet: { channels: 'sms' } }); })
+      .catch(() => {});
+    notify.pending.add(j);
+    j.finally(() => notify.pending.delete(j));
+  }
   if (way === 'manual') return msg; // waits in the office's WhatsApp queue
   const p = way === 'demo' ? providers.demo : providers.whatsapp;
   const job = (async () => {

@@ -6,7 +6,7 @@ import Camera from '../../ui/Camera.jsx';
 import { Photo, Spinner, Empty, ErrorBox } from '../../ui/bits.jsx';
 import { useToast } from '../../ui/Toast.jsx';
 import { fileToDataUrl } from '../../lib/image.js';
-import { CardPanel, TelegramPanel, LeavePanel } from '../../ui/StudentPanels.jsx';
+import { CardPanel, PhoneVerifyPanel, TelegramPanel, LeavePanel } from '../../ui/StudentPanels.jsx';
 import { t } from '../../i18n.jsx';
 
 export default function Students() {
@@ -150,6 +150,7 @@ function StudentForm({ student, onClose, onSaved }) {
           {student && full && (
             <>
               <CardPanel student={full} onChange={setFull} />
+              <PhoneVerifyPanel student={full} onChange={setFull} />
               <TelegramPanel student={full} />
               <LeavePanel student={full} />
               <button type="button" className="btn btn-ghost-red btn-sm" onClick={remove}>{t('सूची से हटाएँ')}</button>

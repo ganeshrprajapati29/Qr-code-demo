@@ -23,6 +23,10 @@ const studentSchema = new mongoose.Schema(
     revokedCards: [{ tokenHash: String, revokedAt: Date, _id: false }],
     // last known state of the guardian's number (from message delivery)
     phoneStatus: { type: String, enum: ['ok', 'failed', 'unknown'], default: 'unknown' },
+    phoneVerifiedAt: { type: Date, default: null }, // parent confirmed the number with an OTP
+    phoneOtpHash: { type: String, default: '' },
+    phoneOtpExp: { type: Date, default: null },
+    phoneOtpTries: { type: Number, default: 0 },
     phoneStatusNote: { type: String, default: '' },
     active: { type: Boolean, default: true, index: true },
     removedAt: { type: Date, default: null },

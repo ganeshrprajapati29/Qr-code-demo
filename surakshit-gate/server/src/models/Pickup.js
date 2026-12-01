@@ -36,6 +36,14 @@ const pickupSchema = new mongoose.Schema(
     completedAt: { type: Date, default: null },
     noResponseAlertedAt: { type: Date, default: null },
     message: { type: mongoose.Schema.Types.ObjectId, ref: 'Message', default: null },
+    // OTP by SMS (apitxt sendOTP) straight to the parent's phone
+    otpSms: {
+      status: { type: String, enum: ['none', 'sent', 'failed', 'skipped'], default: 'none' },
+      requestId: String,
+      error: String,
+      at: Date,
+      _id: false,
+    },
   },
   { timestamps: true }
 );

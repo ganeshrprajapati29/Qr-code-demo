@@ -119,6 +119,19 @@ const DICT = {
   'यह कार्ड पहले से बंद है': 'This card is already blocked',
   'Twilio सेट नहीं है': 'Twilio is not set up',
   'किसे भेजें? TWILIO_TEST_TO सेट करें या नंबर डालें': 'Send to whom? Set TWILIO_TEST_TO or enter a number',
+  'SMS OTP सेवा सेट नहीं है': 'SMS OTP service is not set up',
+  'थोड़ी देर बाद नया OTP माँगें': 'Please wait a little before asking for a new OTP',
+  'टेस्ट मोड: OTP सिर्फ टेस्ट नंबर पर जाता है': 'Test mode: OTP goes only to the test number',
+  'यह मोबाइल नंबर सही नहीं है': 'This mobile number is not valid',
+  'SMS नहीं जा सका, दोबारा कोशिश करें': 'SMS could not be sent, please try again',
+  'OTP का समय खत्म हो गया, नया OTP माँगें': 'OTP has expired, ask for a new OTP',
+  'बहुत बार गलत OTP। नया OTP माँगें।': 'Wrong OTP too many times. Ask for a new OTP.',
+  'OTP गलत है': 'Wrong OTP',
+  'यूज़रनेम डालें': 'Enter the username',
+  'यह लॉगिन अभी बंद है, बाद में कोशिश करें': 'This login is locked right now, try later',
+  'पहले OTP माँगें': 'Ask for an OTP first',
+  'सही 10 अंकों का मोबाइल नंबर डालें': 'Enter a valid 10-digit mobile number',
+  'OTP SMS नहीं गया — नंबर गलत': 'OTP SMS not sent — wrong number',
 };
 
 const f = (hi) => FIELDS[hi] || hi;

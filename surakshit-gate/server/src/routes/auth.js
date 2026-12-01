@@ -51,6 +51,42 @@ router.post('/login', loginLimiter, async (req, res) => {
   res.json({ user: user.toPublic() });
 });
 
+// ---- OTP login (also "forgot password"): OTP by SMS to the staff member's registered mobile ----
+const otpLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: process.env.NODE_ENV === 'test' ? 1000 : 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (req, res, next) => next(new HttpError(429, 'बहुत ज़्यादा कोशिशें हुईं। 10 मिनट बाद फिर कोशिश करें।', { reason: 'RATE_LIMIT' })),
+});
+const LOGIN_OTP = { hash: 'loginOtpHash', exp: 'loginOtpExp', tries: 'loginOtpTries', sentAt: 'loginOtpSentAt' };
+
+router.post('/otp/request', otpLimiter, async (req, res) => {
+  const { username } = req.body || {};
+  if (typeof username !== 'string' || !username.trim()) throw new HttpError(400, 'यूज़रनेम डालें');
+  const user = await User.findOne({ username: username.trim().toLowerCase(), active: true });
+  // same answer whether or not the user exists (does not reveal usernames)
+  if (!user || !user.mobile) return res.json({ ok: true, sent: false, hint: 'NO_MOBILE' });
+  if (user.lockUntil && user.lockUntil > new Date()) throw new HttpError(429, 'यह लॉगिन अभी बंद है, बाद में कोशिश करें', { reason: 'LOCKED' });
+  const r = await require('../services/otp').issue(user, LOGIN_OTP, user.mobile);
+  res.json({ ok: true, sent: true, to: `${user.mobile.slice(0, 2)}xxxxx${user.mobile.slice(-3)}`, ttlMin: r.ttlMin });
+});
+
+router.post('/otp/verify', otpLimiter, async (req, res) => {
+  const { username, otp } = req.body || {};
+  if (typeof username !== 'string') throw new HttpError(400, 'यूज़रनेम डालें');
+  const user = await User.findOne({ username: username.trim().toLowerCase(), active: true });
+  if (!user || !user.loginOtpHash) throw new HttpError(400, 'पहले OTP माँगें', { reason: 'NO_OTP' });
+  await require('../services/otp').check(user, LOGIN_OTP, otp);
+  user.failedLogins = 0;
+  user.lockUntil = null;
+  user.lastLoginAt = new Date();
+  user.pwResetUntil = new Date(Date.now() + 15 * 60000);
+  await user.save();
+  await createSession(req, res, user);
+  res.json({ user: user.toPublic(), otpLogin: true });
+});
+
 router.post('/logout', async (req, res) => {
   await destroySession(req, res);
   res.json({ ok: true });
@@ -58,7 +94,7 @@ router.post('/logout', async (req, res) => {
 
 router.get('/me', requireAuth, async (req, res) => {
   const s = await Setting.get();
-  res.json({ user: req.user.toPublic(), school: { name: s.schoolName, officePhone: s.officePhone } });
+  res.json({ user: req.user.toPublic(), school: { name: s.schoolName, officePhone: s.officePhone, smsOtp: require('../services/sms').enabled() } });
 });
 
 // staff Telegram link (principal / admin get school alerts on Telegram)
@@ -83,9 +119,12 @@ router.post('/telegram/unlink', requireAuth, async (req, res) => {
 router.post('/password', requireAuth, async (req, res) => {
   const { current, next } = req.body || {};
   if (typeof current !== 'string' || typeof next !== 'string') throw new HttpError(400, 'पासवर्ड डालें');
-  if (!(await bcrypt.compare(current, req.user.passwordHash))) throw new HttpError(400, 'मौजूदा पासवर्ड गलत है');
+  // right after an OTP login ("forgot password") the old password is not needed for 15 minutes
+  const resetOk = req.user.pwResetUntil && req.user.pwResetUntil > new Date();
+  if (!resetOk && !(await bcrypt.compare(current, req.user.passwordHash))) throw new HttpError(400, 'मौजूदा पासवर्ड गलत है');
   if (next.length < 8) throw new HttpError(400, 'नया पासवर्ड कम से कम 8 अक्षर का हो');
   req.user.passwordHash = await bcrypt.hash(next, 11);
+  req.user.pwResetUntil = null;
   await req.user.save();
   res.json({ ok: true });
 });

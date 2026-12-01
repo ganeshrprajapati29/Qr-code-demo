@@ -24,6 +24,22 @@ const config = {
     provider: process.env.MESSAGE_PROVIDER || 'demo',
     demoDeliverMs: num(process.env.DEMO_DELIVER_MS, 800),
   },
+  // apitxt.com SMS: sendOTP (OTP SMS) and sendMsg (DLT template SMS)
+  sms: {
+    key: process.env.APITXT_AUTHKEY || '',
+    base: (process.env.APITXT_BASE || 'https://apitxt.com').replace(/\/+$/, ''),
+    testTo: (process.env.SMS_TEST_TO || '').replace(/\D/g, '').slice(-10), // only this number gets SMS (testing)
+    // DLT details for sendMsg (needed only for non-OTP SMS)
+    sender: process.env.APITXT_SENDER || '',
+    route: process.env.APITXT_ROUTE || '',
+    peId: process.env.APITXT_PE_ID || '',
+    templates: {
+      arrival: process.env.APITXT_TPL_ARRIVAL || '',
+      exit: process.env.APITXT_TPL_EXIT || '',
+      absent: process.env.APITXT_TPL_ABSENT || '',
+      pickup_done: process.env.APITXT_TPL_PICKUP_DONE || '',
+    },
+  },
   // Twilio WhatsApp (text + photo). TWILIO_TEST_TO sends EVERY parent message to one test number.
   twilio: {
     sid: process.env.TWILIO_ACCOUNT_SID || '',

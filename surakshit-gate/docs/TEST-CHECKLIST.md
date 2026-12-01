@@ -22,3 +22,10 @@
 | 16 | बच्चा नहीं आया (नया) | सेटिंग → “बच्चा नहीं आया” अभी भेजें → सिर्फ़ न आए बच्चों के माँ-बाप को; छुट्टी पर/छुट्टी वाले दिन नहीं | ☐ |
 | 17 | अंदर रह गया (नया) | छुट्टी के 30 मिनट बाद (या “अभी जाँचें”) → आज पेज पर लाल लिस्ट + प्रिंसिपल के Telegram पर | ☐ |
 | 18 | Telegram (नया) | बच्चे → Telegram → “WhatsApp पर लिंक भेजें” → माँ-बाप START दबाएँ → स्कैन करें, Telegram पर मैसेज; पिकअप में फोटो + हाँ/नहीं बटन | ☐ |
+
+## 19. SMS OTP (apitxt)
+- [ ] Settings → SMS OTP shows "On"; "Send test OTP" to your number → SMS arrives.
+- [ ] Gate pickup → parent's phone gets the OTP SMS; gate screen says "OTP was also sent by SMS".
+- [ ] Logins → add your mobile to a login → login page "With mobile OTP" → OTP SMS → logged in → asked for a new password.
+- [ ] Wrong OTP 5 times → locked; new OTP needed.
+- [ ] Child → Parent's number → "Check number with OTP" → enter OTP → "Verified by OTP".

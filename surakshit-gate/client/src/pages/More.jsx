@@ -10,7 +10,7 @@ import { t } from '../i18n.jsx';
 
 export default function More() {
   const { user, logout } = useAuth();
-  const [pw, setPw] = useState(false);
+  const [pw, setPw] = useState(Boolean(user.canResetPassword)); // just logged in by OTP: set a new password
   const items = [
     can(user, 'admin', 'principal') && ['/monthly', '📅', 'महीने की हाज़िरी'],
     can(user, 'admin', 'principal') && ['/pickups', '🧍', 'पिकअप रिकॉर्ड'],
@@ -44,7 +44,7 @@ export default function More() {
         <li><button onClick={logout} className="c-red"><span aria-hidden="true">⎋</span>{t('लॉगआउट')}<i aria-hidden="true">›</i></button></li>
       </ul>
       {can(user, 'admin', 'principal') && <StaffTelegram />}
-      {pw && <PasswordModal onClose={() => setPw(false)} />}
+      {pw && <PasswordModal reset={user.canResetPassword} onClose={() => setPw(false)} />}
     </div>
   );
 }
@@ -69,8 +69,9 @@ function StaffTelegram() {
   );
 }
 
-function PasswordModal({ onClose }) {
+function PasswordModal({ onClose, reset }) {
   const toast = useToast();
+  const { refresh } = useAuth();
   const [current, setC] = useState('');
   const [next, setN] = useState('');
   const [error, setError] = useState('');
@@ -79,6 +80,7 @@ function PasswordModal({ onClose }) {
     try {
       await post('/auth/password', { current, next });
       toast(t('पासवर्ड बदल गया'));
+      if (reset) refresh();
       onClose();
     } catch (err) {
       setError(err.message);
@@ -87,7 +89,8 @@ function PasswordModal({ onClose }) {
   return (
     <Modal title={t('पासवर्ड बदलें')} onClose={onClose}>
       <form className="form" onSubmit={submit}>
-        <label className="field"><span>{t('मौजूदा पासवर्ड')}</span><input type="password" value={current} onChange={(e) => setC(e.target.value)} autoComplete="current-password" /></label>
+        {reset ? <p className="alert alert-green">{t('OTP से लॉगिन हुआ। अब नया पासवर्ड बनाएँ (15 मिनट के अंदर)।')}</p>
+          : <label className="field"><span>{t('मौजूदा पासवर्ड')}</span><input type="password" value={current} onChange={(e) => setC(e.target.value)} autoComplete="current-password" /></label>}
         <label className="field"><span>{t('नया पासवर्ड (कम से कम 8 अक्षर)')}</span><input type="password" value={next} onChange={(e) => setN(e.target.value)} autoComplete="new-password" /></label>
         {error && <p className="alert alert-red">{error}</p>}
         <button className="btn btn-primary">{t('सेव करें')}</button>

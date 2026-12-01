@@ -32,7 +32,7 @@ export default function Users() {
             <button className="list-row btn-row" onClick={() => setEdit(u)}>
               <div className="grow">
                 <b>{u.name}</b> {!u.active && <span className="chip chip-red">{t('बंद')}</span>}
-                <div className="tiny muted">{u.username} · {roleLabel(u.role)}{u.classes.length ? ` · ${u.classes.join(', ')}` : ''}{u.lastLoginAt && ` · ${t('आख़िरी लॉगिन')} ${dateTime(u.lastLoginAt)}`}</div>
+                <div className="tiny muted">{u.username} · {roleLabel(u.role)}{u.classes.length ? ` · ${u.classes.join(', ')}` : ''}{u.mobile ? ` · 📱 ${u.mobile}` : ''}{u.lastLoginAt && ` · ${t('आख़िरी लॉगिन')} ${dateTime(u.lastLoginAt)}`}</div>
               </div>
               <i className="muted">›</i>
             </button>
@@ -47,7 +47,7 @@ export default function Users() {
 function UserForm({ user, onClose, onSaved }) {
   const toast = useToast();
   const { user: me } = useAuth();
-  const [f, setF] = useState({ name: user?.name || '', username: user?.username || '', role: user?.role || 'guard', classes: user?.classes?.join(', ') || '', password: user ? '' : genPassword() });
+  const [f, setF] = useState({ name: user?.name || '', username: user?.username || '', role: user?.role || 'guard', classes: user?.classes?.join(', ') || '', mobile: '', password: user ? '' : genPassword() });
   const [error, setError] = useState('');
   const [shown, setShown] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -61,6 +61,7 @@ function UserForm({ user, onClose, onSaved }) {
       if (user) {
         const body = { name: f.name, role: f.role, classes };
         if (f.password) body.password = f.password;
+        if (f.mobile) body.mobile = f.mobile;
         await patch(`/users/${user.id}`, body);
       } else {
         await post('/users', { ...f, classes });
@@ -100,6 +101,9 @@ function UserForm({ user, onClose, onSaved }) {
           <select value={f.role} onChange={set('role')} disabled={self}>
             {ROLE_KEYS.map((k) => <option key={k} value={k}>{roleLabel(k)}</option>)}
           </select>
+        </label>
+        <label className="field"><span>{t('मोबाइल नंबर (OTP से लॉगिन / पासवर्ड भूलने पर)')}</span>
+          <input value={f.mobile} onChange={(e) => setF({ ...f, mobile: e.target.value.replace(/\D/g, '').slice(0, 10) })} inputMode="numeric" placeholder={user?.mobile || t('10 अंक')} />
         </label>
         {f.role === 'teacher' && <label className="field"><span>{t('क्लास (कॉमा से अलग, जैसे 5A, 5B)')}</span><input value={f.classes} onChange={set('classes')} /></label>}
         <label className="field"><span>{user ? t('नया पासवर्ड (बदलना हो तो)') : t('पासवर्ड')}</span>

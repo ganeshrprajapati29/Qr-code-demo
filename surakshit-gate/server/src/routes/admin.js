@@ -32,6 +32,7 @@ const shapeSettings = (s) => ({
   leftInsideEnabled: s.leftInsideEnabled,
   weeklyOff: s.weeklyOff,
   telegram: require('../services/telegram').status(),
+  sms: require('../services/sms').status(),
   twilio: {
     enabled: require('../services/notify/twilio').enabled(),
     from: config.twilio.from,
@@ -180,6 +181,24 @@ router.post('/messages/:id/manual-sent', requireRole('admin', 'principal'), asyn
   const m = await Message.findOneAndUpdate({ _id: req.params.id, status: 'pending' }, { status: 'sent', sentAt: new Date(), manualBy: req.user.name }, { returnDocument: 'after' });
   if (!m) throw new HttpError(409, 'यह मैसेज पहले ही भेजा जा चुका है');
   res.json({ ok: true });
+});
+
+// ---- SMS (apitxt): send a test OTP ----
+router.post('/sms/test', requireRole('admin', 'principal'), async (req, res) => {
+  const sms = require('../services/sms');
+  if (!sms.enabled()) throw new HttpError(400, 'SMS OTP सेवा सेट नहीं है');
+  const to = typeof req.body?.to === 'string' ? req.body.to.replace(/\D/g, '').slice(-10) : '';
+  if (!/^[6-9]\d{9}$/.test(to)) throw new HttpError(400, 'सही 10 अंकों का मोबाइल नंबर डालें');
+  const otp = require('../utils/crypto').randomDigits(4);
+  try {
+    const r = await sms.sendOtp(to, otp);
+    if (r.skipped) throw new HttpError(400, 'टेस्ट मोड: OTP सिर्फ टेस्ट नंबर पर जाता है');
+    await audit(req, 'sms.test', `${to} ${r.requestId}`);
+    res.json({ ok: true, to, requestId: r.requestId });
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw new HttpError(502, e.message);
+  }
 });
 
 // ---- Twilio: send a test WhatsApp (text + a child's photo) ----

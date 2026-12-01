@@ -71,6 +71,7 @@ export default function Settings() {
         <ErrorBox error={error} />
         <button className="btn btn-primary">{t('सेव करें')}</button>
       </form>
+      <SmsCard sms={s.sms} />
       <TwilioCard tw={s.twilio} />
       <TelegramStatus tg={s.telegram} />
       <Holidays />
@@ -84,6 +85,43 @@ export default function Settings() {
 
 const WEEKDAYS = [ // i18n-keys
  'रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'];
+
+function SmsCard({ sms }) {
+  const toast = useToast();
+  const [to, setTo] = useState(sms?.testTo || '');
+  const [busy, setBusy] = useState(false);
+  if (!sms) return null;
+  async function sendTest(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await post('/admin/sms/test', { to });
+      toast(t('टेस्ट OTP SMS भेजा: {to}', { to: r.to }));
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      setBusy(false);
+    }
+  }
+  const dltKinds = Object.entries(sms.dlt || {}).filter(([, v]) => v).map(([k]) => k);
+  return (
+    <section className="card mt" data-testid="sms-card">
+      <div className="row between center-v"><b>📩 {t('SMS OTP (apitxt)')}</b>{sms.enabled ? <span className="chip chip-green">{t('चालू')}</span> : <span className="chip chip-grey">{t('सेट नहीं')}</span>}</div>
+      {sms.enabled ? (
+        <>
+          <p className="tiny muted">{t('पिकअप OTP, स्टाफ का OTP लॉगिन / पासवर्ड भूलना और माँ-बाप के नंबर की जाँच — सब SMS OTP से।')}</p>
+          {sms.testTo && <p className="tiny"><b className="c-red">{t('टेस्ट मोड: SMS सिर्फ {to} पर', { to: sms.testTo })}</b></p>}
+          <p className="tiny muted">{t('भेजे गए SMS (सर्वर चालू होने से)')}: {sms.sent}{dltKinds.length ? ` · DLT: ${dltKinds.join(', ')}` : ''}</p>
+          {sms.lastError && <p className="alert alert-red tiny">{t('आख़िरी दिक्कत:')} {sms.lastError}</p>}
+          <form className="row gap center-v" onSubmit={sendTest}>
+            <input value={to} onChange={(e) => setTo(e.target.value.replace(/\D/g, '').slice(0, 10))} inputMode="numeric" placeholder={t('10 अंक')} aria-label={t('मोबाइल नंबर')} style={{ maxWidth: 160 }} />
+            <button className="btn btn-outline btn-sm" disabled={busy || to.length !== 10}>{t('टेस्ट OTP भेजें')}</button>
+          </form>
+        </>
+      ) : <p className="tiny muted">{t('सर्वर पर APITXT_AUTHKEY डालें।')}</p>}
+    </section>
+  );
+}
 
 function TwilioCard({ tw }) {
   const toast = useToast();

@@ -58,6 +58,7 @@ async function shape(p, { settings, forOffice = false, guardianPhone } = {}) {
     completedAt: p.completedAt,
     round: p.round,
     message: shapeMessage(msg),
+    otpSms: p.otpSms?.status && p.otpSms.status !== 'none' ? { status: p.otpSms.status, error: p.otpSms.error || '', at: p.otpSms.at } : null,
     noResponse,
     officePhone: s.officePhone,
     parentTimeoutMin: s.parentTimeoutMin,
