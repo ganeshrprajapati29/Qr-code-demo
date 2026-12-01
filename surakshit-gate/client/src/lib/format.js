@@ -16,6 +16,7 @@ export const ROLE_KEYS = Object.keys(ROLES);
 const MSG = {
   queued: ['भेजा जा रहा है', '⏳', 'muted'],
   pending: ['ऑफिस से WhatsApp भेजना बाकी', '⏳', 'amber'],
+  skipped: ['टेस्ट मोड — नहीं भेजा', '–', 'muted'],
   sent: ['भेजा गया', '✓', 'muted'],
   delivered: ['पहुँचा', '✓✓', 'muted'],
   read: ['देख लिया', '✓✓', 'blue'],

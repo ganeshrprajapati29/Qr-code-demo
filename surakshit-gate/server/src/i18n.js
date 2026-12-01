@@ -117,6 +117,8 @@ const DICT = {
   'यह मैसेज पहले ही भेजा जा चुका है': 'This message has already been sent',
   'छुट्टी की आख़िरी तारीख पहली तारीख से पहले नहीं हो सकती': 'The last day of leave cannot be before the first day',
   'यह कार्ड पहले से बंद है': 'This card is already blocked',
+  'Twilio सेट नहीं है': 'Twilio is not set up',
+  'किसे भेजें? TWILIO_TEST_TO सेट करें या नंबर डालें': 'Send to whom? Set TWILIO_TEST_TO or enter a number',
 };
 
 const f = (hi) => FIELDS[hi] || hi;

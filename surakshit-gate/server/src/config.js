@@ -24,6 +24,20 @@ const config = {
     provider: process.env.MESSAGE_PROVIDER || 'demo',
     demoDeliverMs: num(process.env.DEMO_DELIVER_MS, 800),
   },
+  // Twilio WhatsApp (text + photo). TWILIO_TEST_TO sends EVERY parent message to one test number.
+  twilio: {
+    sid: process.env.TWILIO_ACCOUNT_SID || '',
+    token: process.env.TWILIO_AUTH_TOKEN || '',
+    from: process.env.TWILIO_WHATSAPP_FROM || '', // e.g. whatsapp:+14155238886 (sandbox) or your approved sender
+    testTo: process.env.TWILIO_TEST_TO || '', // e.g. whatsapp:+919050735382
+    // senders that only accept templates (error 21654): use these Content SIDs; empty = create them automatically
+    contentText: process.env.TWILIO_CONTENT_SID_TEXT || '', // template body "{{1}}"
+    contentMedia: process.env.TWILIO_CONTENT_SID_MEDIA || '', // body "{{1}}", media "<PUBLIC_URL>/api/public/m/{{2}}"
+    contentBase: (process.env.TWILIO_CONTENT_API || 'https://content.twilio.com').replace(/\/+$/, ''),
+    apiBase: (process.env.TWILIO_API_BASE || 'https://api.twilio.com').replace(/\/+$/, ''),
+  },
+  // signs short-lived public photo links (Twilio downloads the child's photo from this link)
+  mediaSecret: process.env.MEDIA_SECRET || require('crypto').randomBytes(32).toString('hex'),
   telegram: {
     token: process.env.TELEGRAM_BOT_TOKEN || '',
     apiBase: (process.env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/+$/, ''),

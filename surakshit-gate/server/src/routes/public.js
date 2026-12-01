@@ -79,4 +79,13 @@ router.post('/pickup/:token/decision', async (req, res) => {
   res.json({ ok: true, status: updated.status, decision: updated.decision });
 });
 
+// GET /api/public/m/:kind/:exp/:sig/:file  -> photo for Twilio (signed, expires)
+router.get('/m/:kind/:exp/:sig/:file', async (req, res) => {
+  const { verify } = require('../services/mediaLink');
+  const { kind, exp, sig, file } = req.params;
+  if (!verify(kind, file, exp, sig)) throw new HttpError(403, 'लिंक खत्म हो चुका है');
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  await sendImage(res, kind, file);
+});
+
 module.exports = router;

@@ -8,14 +8,17 @@ const texts = require('../texts');
 const providers = { demo: require('./demo'), whatsapp: require('./whatsapp') };
 const provider = () => providers[config.messages.provider] || providers.demo;
 const telegram = require('../telegram');
+const twilio = require('./twilio');
+const { signedPhotoUrl } = require('../mediaLink');
 const waApiReady = () => Boolean(config.whatsapp.token && config.whatsapp.phoneNumberId);
 
-const RANK = { queued: 0, pending: 0, sent: 1, delivered: 2, read: 3 };
+const RANK = { queued: 0, pending: 0, skipped: 0, sent: 1, delivered: 2, read: 3 };
 
 // which way a parent message goes
 function route(student) {
   const mode = config.messages.provider;
   if (mode === 'demo') return 'demo';
+  if (twilio.enabled()) return 'twilio'; // WhatsApp via Twilio (text + photo)
   if (telegram.enabled() && student?.telegramChats?.length) return 'telegram';
   if (mode === 'whatsapp' || (mode === 'auto' && waApiReady())) return 'whatsapp';
   return 'manual'; // office sends it by hand on WhatsApp (no API)
@@ -55,7 +58,7 @@ async function updateStatus(msgOrId, status, { error = '', numberProblem = false
 }
 
 // Creates the message record and sends it in the background (gate screen never waits on the network).
-async function notify({ student, kind, data, pickup = null, to, photoPath }) {
+async function notify({ student, kind, data, pickup = null, to, photoPath, photo }) {
   const s = await Setting.get();
   const lang = student?.guardianLang === 'en' ? 'en' : 'hi';
   const { text, vars } = texts[kind]({ school: s.schoolName, ...data }, lang);
@@ -64,6 +67,36 @@ async function notify({ student, kind, data, pickup = null, to, photoPath }) {
   if (way === 'manual') return msg; // waits in the office's WhatsApp queue
   const p = way === 'demo' ? providers.demo : providers.whatsapp;
   const job = (async () => {
+    if (way === 'twilio') {
+      // test mode: only the child whose parent number IS the test number gets messages (no spam to the tester)
+      const test = config.twilio.testTo;
+      if (test && test.replace(/\D/g, '').slice(-10) !== msg.to) {
+        msg.status = 'skipped';
+        msg.error = `Twilio test mode: only ${test.replace('whatsapp:', '')} receives messages`;
+        await msg.save();
+        return;
+      }
+      // arrival / exit: the child's photo; pickup: the photo of the person who came (one image per WhatsApp message)
+      const mediaUrl = photo ? signedPhotoUrl(photo.kind, photo.name) : ['arrival', 'exit'].includes(kind) && student?.photo ? signedPhotoUrl('students', student.photo) : null;
+      const cb = config.publicUrl.startsWith('https://') ? `${config.publicUrl}/api/webhooks/twilio` : undefined;
+      try {
+        const r = await twilio.sendWhatsApp({ to: twilio.waAddress(msg.to), body: msg.text, mediaUrl, statusCallback: cb });
+        msg.providerId = r.sid;
+        msg.sentTo = r.to;
+        msg.mediaUrl = mediaUrl ? mediaUrl.split('?')[0] : '';
+        await updateStatus(msg, 'sent');
+      } catch (e) {
+        if (e.numberProblem) return void (await updateStatus(msg, 'failed', { error: e.message, numberProblem: true }));
+        // Twilio down / not allowed: hand it to the office WhatsApp queue so it is never lost
+        twilio.state.lastError = String(e.message).slice(0, 200);
+        msg.provider = 'manual';
+        msg.channels = ['twilio-failed', 'manual'];
+        msg.status = 'pending';
+        msg.error = String(e.message).slice(0, 200);
+        await msg.save();
+      }
+      return;
+    }
     if (way === 'telegram') {
       try {
         await telegram.sendToParents(student, msg, { photoPath });

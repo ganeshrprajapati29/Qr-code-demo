@@ -32,6 +32,13 @@ const shapeSettings = (s) => ({
   leftInsideEnabled: s.leftInsideEnabled,
   weeklyOff: s.weeklyOff,
   telegram: require('../services/telegram').status(),
+  twilio: {
+    enabled: require('../services/notify/twilio').enabled(),
+    from: config.twilio.from,
+    testTo: config.twilio.testTo,
+    photos: config.publicUrl.startsWith('https://'),
+    lastError: require('../services/notify/twilio').state.lastError,
+  },
   lastBackupAt: s.lastBackupAt,
   messageProvider: config.messages.provider,
 });
@@ -146,7 +153,7 @@ router.get('/messages', requireRole('admin', 'principal'), async (req, res) => {
   res.json({
     provider: config.messages.provider,
     messages: rows.map((m) => ({
-      id: String(m._id), to: m.to, kind: m.kind, text: m.text, status: m.status, error: m.error,
+      id: String(m._id), to: m.to, kind: m.kind, text: m.text, status: m.status, error: m.error, via: m.provider, sentTo: m.sentTo, withPhoto: Boolean(m.mediaUrl),
       student: m.student ? { id: String(m.student._id), name: m.student.name, className: m.student.className } : null,
       createdAt: m.createdAt, sentAt: m.sentAt, deliveredAt: m.deliveredAt, readAt: m.readAt,
     })),
@@ -173,6 +180,31 @@ router.post('/messages/:id/manual-sent', requireRole('admin', 'principal'), asyn
   const m = await Message.findOneAndUpdate({ _id: req.params.id, status: 'pending' }, { status: 'sent', sentAt: new Date(), manualBy: req.user.name }, { returnDocument: 'after' });
   if (!m) throw new HttpError(409, 'यह मैसेज पहले ही भेजा जा चुका है');
   res.json({ ok: true });
+});
+
+// ---- Twilio: send a test WhatsApp (text + a child's photo) ----
+router.post('/twilio/test', requireRole('admin', 'principal'), async (req, res) => {
+  const twilio = require('../services/notify/twilio');
+  const { signedPhotoUrl } = require('../services/mediaLink');
+  if (!twilio.enabled()) throw new HttpError(400, 'Twilio सेट नहीं है');
+  const id = req.body?.studentId;
+  const st = typeof id === 'string' && /^[a-f0-9]{24}$/.test(id) ? await Student.findById(id) : null;
+  const s = await Setting.get();
+  const to = typeof req.body?.to === 'string' && /^[6-9]\d{9}$/.test(req.body.to) ? twilio.waAddress(req.body.to) : st ? twilio.waAddress(st.guardianPhone) : config.twilio.testTo;
+  if (!to) throw new HttpError(400, 'किसे भेजें? TWILIO_TEST_TO सेट करें या नंबर डालें');
+  const body = st
+    ? `${s.schoolName}: (टेस्ट) ${st.name} (क्लास ${st.className}) का मैसेज — सुरक्षित गेट से WhatsApp ठीक चल रहा है।`
+    : `${s.schoolName}: (टेस्ट) सुरक्षित गेट से WhatsApp ठीक चल रहा है।`;
+  const mediaUrl = st?.photo ? signedPhotoUrl('students', st.photo) : null;
+  try {
+    const r = await twilio.sendWhatsApp({ to, body, mediaUrl });
+    twilio.state.lastError = '';
+    await audit(req, 'twilio.test', `${r.to} ${r.sid}`);
+    res.json({ ok: true, sid: r.sid, status: r.status, to: r.to, withPhoto: Boolean(mediaUrl) });
+  } catch (e) {
+    twilio.state.lastError = String(e.message).slice(0, 200);
+    throw new HttpError(502, e.message);
+  }
 });
 
 // ---- run a daily check now (demo / testing) ----

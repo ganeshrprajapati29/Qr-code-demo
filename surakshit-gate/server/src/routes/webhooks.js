@@ -36,4 +36,24 @@ router.post('/whatsapp', async (req, res) => {
   res.sendStatus(200);
 });
 
+// Twilio WhatsApp delivery status: queued / sent / delivered / read / failed / undelivered
+const twilio = require('../services/notify/twilio');
+router.post('/twilio', express.urlencoded({ extended: false, limit: '20kb' }), async (req, res) => {
+  const url = `${config.publicUrl}${req.originalUrl}`;
+  if (!twilio.validSignature(url, req.body || {}, req.headers['x-twilio-signature'])) return res.sendStatus(403);
+  const { MessageSid, MessageStatus, ErrorCode } = req.body || {};
+  if (typeof MessageSid === 'string') {
+    const msg = await Message.findOne({ providerId: MessageSid });
+    if (msg) {
+      if (['sent', 'delivered', 'read'].includes(MessageStatus)) await updateStatus(msg, MessageStatus);
+      if (['failed', 'undelivered'].includes(MessageStatus)) {
+        const code = Number(ErrorCode);
+        const why = code === 63016 ? 'outside the 24-hour WhatsApp window (needs an approved template)' : `error ${ErrorCode || MessageStatus}`;
+        await updateStatus(msg, 'failed', { error: `Twilio: ${why}`, numberProblem: twilio.NUMBER_ERRORS.has(code) });
+      }
+    }
+  }
+  res.type('text/xml').send('<Response></Response>');
+});
+
 module.exports = router;

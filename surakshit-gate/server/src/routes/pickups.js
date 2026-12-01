@@ -58,6 +58,7 @@ async function issueOtp(p, student, settings) {
     pickup: p._id,
     data: { name: student.name, picker: p.pickerName, relation: p.relation, link: `${config.publicUrl}/p/${token}`, otp, ttl: settings.otpTtlMin },
     photoPath: p.photo ? require('path').join(config.dirs.pickups, p.photo) : undefined, // Telegram shows the photo
+    photo: p.photo ? { kind: 'pickups', name: p.photo } : undefined, // Twilio WhatsApp attaches it via a signed link
   });
   p.message = msg._id;
   await p.save();

@@ -181,6 +181,13 @@ CLIENT_DIST=
 MESSAGE_PROVIDER=demo
 # Telegram bot token from @BotFather (keep it secret)
 TELEGRAM_BOT_TOKEN=
+# Twilio WhatsApp (text + child photo). TWILIO_TEST_TO = send EVERYTHING to one test number
+TWILIO_ACCOUNT_SID=
+TWILIO_AUTH_TOKEN=
+TWILIO_WHATSAPP_FROM=
+TWILIO_TEST_TO=
+# signs the short-lived public photo links that Twilio downloads
+MEDIA_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 # WhatsApp Cloud API (fill and set MESSAGE_PROVIDER=whatsapp)
 WA_TOKEN=
 WA_PHONE_NUMBER_ID=
@@ -207,6 +214,21 @@ if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
   echo "Telegram bot token saved; messages: auto (Telegram + office WhatsApp queue)"
 fi
 grep -q '^TELEGRAM_BOT_TOKEN=' $ENVF || echo 'TELEGRAM_BOT_TOKEN=' >> $ENVF
+grep -q '^MEDIA_SECRET=.\+' $ENVF || set_env MEDIA_SECRET "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+# Twilio WhatsApp: pass TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM (and TWILIO_TEST_TO) to switch it on
+if [ -n "${TWILIO_ACCOUNT_SID:-}" ]; then
+  [[ "$TWILIO_ACCOUNT_SID" =~ ^AC[0-9a-f]{32}$ ]] || die "TWILIO_ACCOUNT_SID should look like AC + 32 hex characters"
+  [[ "${TWILIO_AUTH_TOKEN:-}" =~ ^[0-9a-f]{32}$ ]] || die "TWILIO_AUTH_TOKEN should be 32 hex characters"
+  [[ "${TWILIO_WHATSAPP_FROM:-}" =~ ^whatsapp:\+[0-9]{8,15}$ ]] || die "TWILIO_WHATSAPP_FROM should look like whatsapp:+14155238886"
+  [[ -z "${TWILIO_TEST_TO:-}" || "$TWILIO_TEST_TO" =~ ^whatsapp:\+[0-9]{8,15}$ ]] || die "TWILIO_TEST_TO should look like whatsapp:+919XXXXXXXXX"
+  set_env TWILIO_ACCOUNT_SID "$TWILIO_ACCOUNT_SID"
+  set_env TWILIO_AUTH_TOKEN "$TWILIO_AUTH_TOKEN"
+  set_env TWILIO_WHATSAPP_FROM "$TWILIO_WHATSAPP_FROM"
+  set_env TWILIO_TEST_TO "${TWILIO_TEST_TO:-}"
+  set_env MESSAGE_PROVIDER auto
+  echo "Twilio WhatsApp saved (test number: ${TWILIO_TEST_TO:-none}); messages: auto"
+fi
+for k in TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_WHATSAPP_FROM TWILIO_TEST_TO; do grep -q "^$k=" $ENVF || echo "$k=" >> $ENVF; done
 ln -sfn $ENVF $BASE/app/server/.env
 chmod 640 $ENVF
 chown -R $RUN_USER:$RUN_USER $BASE/shared $BASE/repo $BASE/data/app

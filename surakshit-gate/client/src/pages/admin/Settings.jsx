@@ -71,6 +71,7 @@ export default function Settings() {
         <ErrorBox error={error} />
         <button className="btn btn-primary">{t('सेव करें')}</button>
       </form>
+      <TwilioCard tw={s.twilio} />
       <TelegramStatus tg={s.telegram} />
       <Holidays />
       <RunNow />
@@ -83,6 +84,38 @@ export default function Settings() {
 
 const WEEKDAYS = [ // i18n-keys
  'रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'];
+
+function TwilioCard({ tw }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (!tw) return null;
+  async function sendTest() {
+    setBusy(true);
+    try {
+      const kids = (await get('/students')).students;
+      const withPhoto = kids.find((k) => k.photoUrl && !/\.svg/.test(k.photoUrl)) || kids[0];
+      const r = await post('/admin/twilio/test', { studentId: withPhoto?.id });
+      toast(t('टेस्ट WhatsApp भेजा: {to}{photo}', { to: r.to.replace('whatsapp:', ''), photo: r.withPhoto ? ' + 📷' : '' }));
+    } catch (e) {
+      toast(e.message, 'err');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="card mt" data-testid="twilio-card">
+      <div className="row between center-v"><b>🟢 {t('WhatsApp (Twilio)')}</b>{tw.enabled ? <span className="chip chip-green">{t('चालू')}</span> : <span className="chip chip-grey">{t('सेट नहीं')}</span>}</div>
+      {tw.enabled ? (
+        <>
+          <p className="tiny muted">{t('भेजने वाला')}: {tw.from.replace('whatsapp:', '')}{tw.testTo && <> · <b className="c-red">{t('टेस्ट मोड: सारे मैसेज {to} पर', { to: tw.testTo.replace('whatsapp:', '') })}</b></>}</p>
+          {!tw.photos && <p className="tiny c-red">{t('फोटो सिर्फ HTTPS लिंक पर जाती है — अभी सिर्फ टेक्स्ट जाएगा।')}</p>}
+          {tw.lastError && <p className="alert alert-red tiny">{t('आख़िरी दिक्कत:')} {tw.lastError}{/Trial account/i.test(tw.lastError) && <><br />{t('Twilio Trial अकाउंट पर WhatsApp सिर्फ टेम्पलेट से जाता है और टेम्पलेट Trial पर नहीं बनते — Twilio अकाउंट Upgrade करें। तब तक मैसेज ऑफिस की WhatsApp कतार में जाते हैं।')}</>}</p>}
+          <button className="btn btn-outline btn-sm" onClick={sendTest} disabled={busy}>{t('टेस्ट WhatsApp भेजें (फोटो के साथ)')}</button>
+        </>
+      ) : <p className="tiny muted">{t('सर्वर पर TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM डालें।')}</p>}
+    </section>
+  );
+}
 
 function TelegramStatus({ tg }) {
   if (!tg) return null;
