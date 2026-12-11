@@ -10,15 +10,27 @@ const provider = () => providers[config.messages.provider] || providers.demo;
 const telegram = require('../telegram');
 const twilio = require('./twilio');
 const sms = require('../sms');
+const apitxtwa = require('./apitxtwa');
+
+// template names: Settings (admin can change them) over the installer's starting values
+function waTemplates(s) {
+  const out = {};
+  for (const k of ['arrivalPhoto', 'arrival', 'status', 'pickupDone']) {
+    const t = s.waTemplates?.[k];
+    out[k] = t?.name ? { name: t.name, lang: t.lang || '' } : { name: config.apitxtWa.templates[k] || '', lang: '' };
+  }
+  return out;
+}
 const { signedPhotoUrl } = require('../mediaLink');
 const waApiReady = () => Boolean(config.whatsapp.token && config.whatsapp.phoneNumberId);
 
 const RANK = { queued: 0, pending: 0, skipped: 0, sent: 1, delivered: 2, read: 3 };
 
 // which way a parent message goes
-function route(student) {
+function route(student, waTemplate = null) {
   const mode = config.messages.provider;
   if (mode === 'demo') return 'demo';
+  if (waTemplate) return 'apitxt'; // WhatsApp template via apitxt (text + photo)
   if (twilio.enabled()) return 'twilio'; // WhatsApp via Twilio (text + photo)
   if (telegram.enabled() && student?.telegramChats?.length) return 'telegram';
   if (mode === 'whatsapp' || (mode === 'auto' && waApiReady())) return 'whatsapp';
@@ -63,7 +75,10 @@ async function notify({ student, kind, data, pickup = null, to, photoPath, photo
   const s = await Setting.get();
   const lang = student?.guardianLang === 'en' ? 'en' : 'hi';
   const { text, vars } = texts[kind]({ school: s.schoolName, ...data }, lang);
-  const way = route(student);
+  const wa = apitxtwa.enabled() && config.messages.provider !== 'demo'
+    ? apitxtwa.build(kind, { student, data, school: s.schoolName, lang, tpl: waTemplates(s), photoUrl: kind === 'arrival' && student?.photo ? signedPhotoUrl('students', student.photo) : null })
+    : null;
+  const way = route(student, wa);
   const msg = await Message.create({ to: to || student.guardianPhone, student: student?._id, pickup, kind, text, lang, vars, provider: way, channels: [way], status: way === 'manual' ? 'pending' : 'queued' });
   // extra SMS copy (apitxt sendMsg) when the client's DLT template for this kind is configured
   if (way !== 'demo' && msg.to && sms.dltReady(kind)) {
@@ -76,6 +91,43 @@ async function notify({ student, kind, data, pickup = null, to, photoPath, photo
   if (way === 'manual') return msg; // waits in the office's WhatsApp queue
   const p = way === 'demo' ? providers.demo : providers.whatsapp;
   const job = (async () => {
+    if (way === 'apitxt') {
+      // test mode: only the test number gets WhatsApp (no messages to the demo's fake parents)
+      const test = config.apitxtWa.testTo;
+      if (test && test !== String(msg.to).slice(-10)) {
+        msg.status = 'skipped';
+        msg.error = `WhatsApp test mode: only ${test} receives messages`;
+        await msg.save();
+        return;
+      }
+      try {
+        const r = await apitxtwa.send({ to: msg.to, ...wa });
+        msg.providerId = r.requestId;
+        msg.sentTo = `91${String(msg.to).slice(-10)}`;
+        msg.mediaUrl = wa.imageUrl ? 'header-image' : ''; // (the signed link itself is not stored)
+        msg.channels = [`whatsapp:${wa.name}`];
+        await msg.save();
+        await updateStatus(msg, 'sent');
+      } catch (e) {
+        if (e.numberProblem) return void (await updateStatus(msg, 'failed', { error: e.message, numberProblem: true }));
+        // template not approved yet / no balance / network: Telegram if the parent joined, else the office queue
+        msg.error = String(e.message).slice(0, 200);
+        if (telegram.enabled() && student?.telegramChats?.length) {
+          try {
+            await telegram.sendToParents(student, msg, { photoPath });
+            msg.provider = 'telegram';
+            msg.channels = ['apitxt-failed', 'telegram'];
+            await msg.save();
+            return void (await updateStatus(msg, 'delivered'));
+          } catch { /* fall through to the office */ }
+        }
+        msg.provider = 'manual';
+        msg.channels = ['apitxt-failed', 'manual'];
+        msg.status = 'pending';
+        await msg.save();
+      }
+      return;
+    }
     if (way === 'twilio') {
       // test mode: only the child whose parent number IS the test number gets messages (no spam to the tester)
       const test = config.twilio.testTo;
@@ -143,4 +195,4 @@ function shapeMessage(m) {
   return { id: String(m._id), kind: m.kind, status: m.status, via: m.provider, error: m.error, sentAt: m.sentAt, deliveredAt: m.deliveredAt, readAt: m.readAt, createdAt: m.createdAt };
 }
 
-module.exports = { notify, updateStatus, shapeMessage, provider, route, waLink };
+module.exports = { notify, updateStatus, shapeMessage, provider, route, waLink, waTemplates };

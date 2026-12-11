@@ -29,3 +29,13 @@
 - [ ] Logins → add your mobile to a login → login page "With mobile OTP" → OTP SMS → logged in → asked for a new password.
 - [ ] Wrong OTP 5 times → locked; new OTP needed.
 - [ ] Child → Parent's number → "Check number with OTP" → enter OTP → "Verified by OTP".
+
+## 20. Duplicate scan prevention
+- [ ] Hold one card in front of the camera for 15 s → only ONE entry, ONE beep, ONE parent message. The camera shows "Scanned — take the card away".
+- [ ] Take the card away and show it again after 5 s → a new scan (repeat scan shown as before).
+- [ ] Two cards one after the other → both are scanned.
+
+## 21. WhatsApp templates (apitxt)
+- [ ] Settings → WhatsApp templates: names filled in → Test each one → WhatsApp arrives (arrival with photo).
+- [ ] Gate scan → parent gets the arrival template with the child's photo.
+- [ ] A template that is not approved yet → the message is in More → WhatsApp (office queue), and Settings shows the error.

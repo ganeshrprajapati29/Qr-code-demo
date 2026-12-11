@@ -39,6 +39,13 @@ const settingSchema = new mongoose.Schema(
     leftInsideEnabled: { type: Boolean, default: DEFAULTS.leftInsideEnabled },
     weeklyOff: { type: [Number], default: DEFAULTS.weeklyOff }, // 0 = Sunday ... 6 = Saturday
     lastBackupAt: { type: Date, default: null },
+    // apitxt WhatsApp template names (Meta-approved) + language code ('' = the only language)
+    waTemplates: {
+      arrivalPhoto: { name: { type: String, default: '' }, lang: { type: String, default: '' } },
+      arrival: { name: { type: String, default: '' }, lang: { type: String, default: '' } },
+      status: { name: { type: String, default: '' }, lang: { type: String, default: '' } },
+      pickupDone: { name: { type: String, default: '' }, lang: { type: String, default: '' } },
+    },
   },
   { timestamps: true }
 );

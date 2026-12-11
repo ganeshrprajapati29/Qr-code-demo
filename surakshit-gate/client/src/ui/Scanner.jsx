@@ -11,24 +11,44 @@ function cameraError(err) {
   return t('कैमरा चालू नहीं हुआ। “फोटो से” से कोशिश करें।');
 }
 
-// Continuous QR scanner. Calls onCode(text) for each new code (same code ignored for `cooldownMs`).
-export default function Scanner({ onCode, cooldownMs = 4000 }) {
+// Continuous QR scanner with duplicate-scan prevention (debounce):
+// - a code is LOCKED the moment it is read; nothing else is read while onCode() is still running
+// - the same code is ignored for at least `cooldownMs` AND until it has left the camera (not seen for
+//   `goneMs`) and is shown again — holding a card in front of the camera gives exactly one scan
+// - a different card can be scanned right away (once the previous request finished)
+export default function Scanner({ onCode, cooldownMs = 5000, goneMs = 1200 }) {
   const video = useRef(null);
   const stream = useRef(null);
   const loop = useRef(0);
-  const last = useRef({ code: '', at: 0 });
+  const lock = useRef({ code: '', acceptedAt: 0, seenAt: 0, removed: true, busy: false });
   const cb = useRef(onCode);
   cb.current = onCode;
   const fileInput = useRef(null);
   const [state, setState] = useState('off'); // off | starting | on
+  const [hold, setHold] = useState(false); // scanned card still in front of the camera
   const [error, setError] = useState('');
+
+  const accept = useCallback((text) => {
+    const now = Date.now();
+    lock.current = { code: text, acceptedAt: now, seenAt: now, removed: false, busy: true };
+    setHold(true);
+    Promise.resolve()
+      .then(() => cb.current(text))
+      .catch(() => {})
+      .finally(() => { lock.current.busy = false; });
+  }, []);
 
   const emit = useCallback((text) => {
     const now = Date.now();
-    if (text === last.current.code && now - last.current.at < cooldownMs) return;
-    last.current = { code: text, at: now };
-    cb.current(text);
-  }, [cooldownMs]);
+    const L = lock.current;
+    if (L.busy) { if (text === L.code) L.seenAt = now; return; } // request still running: ignore everything
+    if (text === L.code) {
+      if (now - L.seenAt > goneMs) L.removed = true; // it left the camera and came back
+      L.seenAt = now;
+      if (!L.removed || now - L.acceptedAt < cooldownMs) return; // same card: ignore
+    }
+    accept(text);
+  }, [accept, cooldownMs, goneMs]);
 
   const stop = useCallback(() => {
     clearTimeout(loop.current);
@@ -44,9 +64,10 @@ export default function Scanner({ onCode, cooldownMs = 4000 }) {
     try {
       const text = await decodeVideo(video.current);
       if (text) emit(text);
+      else if (lock.current.code && Date.now() - lock.current.seenAt > goneMs) setHold(false); // card taken away
     } catch { /* keep scanning */ }
     if (stream.current) loop.current = setTimeout(tick, 120);
-  }, [emit]);
+  }, [emit, goneMs]);
 
   const start = useCallback(async () => {
     setError('');
@@ -78,15 +99,16 @@ export default function Scanner({ onCode, cooldownMs = 4000 }) {
     setError('');
     const text = await decodeFile(file).catch(() => null);
     if (!text) return setError(t('इस फोटो में QR नहीं मिला। कार्ड की साफ़, पास से फोटो लें।'));
-    last.current = { code: '', at: 0 };
-    emit(text);
+    if (lock.current.busy) return;
+    accept(text); // a photo is a deliberate action: always one scan
   }
 
   return (
     <div className="scanner">
       <div className={`viewer ${state === 'on' ? 'live' : ''}`}>
         <video ref={video} playsInline muted className={state === 'on' ? '' : 'hidden'} />
-        {state === 'on' && <div className="scan-frame" aria-hidden="true" />}
+        {state === 'on' && <div className={`scan-frame ${hold ? 'locked' : ''}`} aria-hidden="true" />}
+        {state === 'on' && hold && <div className="scan-hold" role="status">✓ {t('स्कैन हो गया — कार्ड हटाएँ')}</div>}
         {state !== 'on' && (
           <div className="viewer-ph">
             {state === 'starting' ? <div className="spinner light" /> : (

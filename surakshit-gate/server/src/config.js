@@ -41,6 +41,18 @@ const config = {
     },
   },
   // Twilio WhatsApp (text + photo). TWILIO_TEST_TO sends EVERY parent message to one test number.
+  // apitxt WhatsApp (Meta Cloud API templates) — same APITXT_AUTHKEY as SMS
+  apitxtWa: {
+    project: process.env.APITXT_WA_PROJECT || '', // project_ref_id, e.g. PROJ_xxxxxxxxxxxx
+    testTo: (process.env.APITXT_WA_TEST_TO || process.env.SMS_TEST_TO || '').replace(/\D/g, '').slice(-10),
+    // starting template names (can be changed later in Settings without a restart)
+    templates: {
+      arrivalPhoto: process.env.APITXT_WA_TPL_ARRIVAL_PHOTO || '',
+      arrival: process.env.APITXT_WA_TPL_ARRIVAL || '',
+      status: process.env.APITXT_WA_TPL_STATUS || '',
+      pickupDone: process.env.APITXT_WA_TPL_PICKUP_DONE || '',
+    },
+  },
   twilio: {
     sid: process.env.TWILIO_ACCOUNT_SID || '',
     token: process.env.TWILIO_AUTH_TOKEN || '',

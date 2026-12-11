@@ -33,6 +33,16 @@ const shapeSettings = (s) => ({
   weeklyOff: s.weeklyOff,
   telegram: require('../services/telegram').status(),
   sms: require('../services/sms').status(),
+  waApitxt: {
+    enabled: require('../services/notify/apitxtwa').enabled(),
+    project: config.apitxtWa.project,
+    testTo: config.apitxtWa.testTo,
+    photos: config.publicUrl.startsWith('https://'),
+    templates: require('../services/notify').waTemplates(s),
+    lastError: require('../services/notify/apitxtwa').state.lastError,
+    lastOkAt: require('../services/notify/apitxtwa').state.lastOkAt,
+    sent: require('../services/notify/apitxtwa').state.sent,
+  },
   twilio: {
     enabled: require('../services/notify/twilio').enabled(),
     from: config.twilio.from,
@@ -76,6 +86,18 @@ router.put('/settings', admin, async (req, res) => {
   if (b.weeklyOff !== undefined) {
     if (!Array.isArray(b.weeklyOff) || b.weeklyOff.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw new HttpError(400, 'साप्ताहिक छुट्टी के दिन सही नहीं');
     s.weeklyOff = [...new Set(b.weeklyOff)].sort();
+  }
+  if (b.waTemplates !== undefined) {
+    if (!b.waTemplates || typeof b.waTemplates !== 'object') throw new HttpError(400, 'WhatsApp टेम्पलेट सही नहीं');
+    for (const k of ['arrivalPhoto', 'arrival', 'status', 'pickupDone']) {
+      const t = b.waTemplates[k];
+      if (t === undefined) continue;
+      const name = typeof t?.name === 'string' ? t.name.trim() : '';
+      const lang = typeof t?.lang === 'string' ? t.lang.trim() : '';
+      if (name && !/^[a-z0-9_]{1,512}$/.test(name)) throw new HttpError(400, 'टेम्पलेट का नाम सिर्फ छोटे अक्षर a-z, 0-9 और _ में हो (जैसा apitxt में है)');
+      if (lang && !/^[a-z]{2,3}(_[A-Z]{2})?$/.test(lang)) throw new HttpError(400, 'भाषा कोड जैसे en, en_US, hi लिखें');
+      s.waTemplates[k] = { name, lang };
+    }
   }
   if (s.parentTimeoutMin > s.otpTtlMin) throw new HttpError(400, 'जवाब का समय OTP के समय से ज़्यादा नहीं हो सकता');
   await s.save();
@@ -197,6 +219,36 @@ router.post('/sms/test', requireRole('admin', 'principal'), async (req, res) => 
     res.json({ ok: true, to, requestId: r.requestId });
   } catch (e) {
     if (e instanceof HttpError) throw e;
+    throw new HttpError(502, e.message);
+  }
+});
+
+// ---- apitxt WhatsApp: send one template with sample values ----
+router.post('/wa/test', requireRole('admin', 'principal'), async (req, res) => {
+  const wa = require('../services/notify/apitxtwa');
+  const { waTemplates } = require('../services/notify');
+  const { signedPhotoUrl } = require('../services/mediaLink');
+  if (!wa.enabled()) throw new HttpError(400, 'apitxt WhatsApp सेट नहीं है (APITXT_AUTHKEY, APITXT_WA_PROJECT)');
+  const which = req.body?.template;
+  if (!['arrivalPhoto', 'arrival', 'status', 'pickupDone'].includes(which)) throw new HttpError(400, 'टेम्पलेट चुनें');
+  const to = typeof req.body?.to === 'string' ? req.body.to.replace(/\D/g, '').slice(-10) : config.apitxtWa.testTo;
+  if (!/^[6-9]\d{9}$/.test(to || '')) throw new HttpError(400, 'सही 10 अंकों का मोबाइल नंबर डालें');
+  const s = await Setting.get();
+  const tpl = waTemplates(s);
+  if (!tpl[which].name) throw new HttpError(400, 'पहले इस टेम्पलेट का नाम भरें');
+  const st = await Student.findOne({ active: true, photo: /\.(jpe?g|png)$/i }) || await Student.findOne({ active: true });
+  const fake = st || { name: 'Test Child', className: '5A', guardianName: 'Parent' };
+  const { clock } = require('../utils/time');
+  const kind = { arrivalPhoto: 'arrival', arrival: 'arrival', status: 'exit', pickupDone: 'pickup_done' }[which];
+  const only = { arrivalPhoto: tpl.arrivalPhoto, arrival: tpl.arrival, status: tpl.status, pickupDone: tpl.pickupDone };
+  const photoUrl = which === 'arrivalPhoto' ? (st?.photo ? signedPhotoUrl('students', st.photo) : null) : null;
+  if (which === 'arrivalPhoto' && !photoUrl) throw new HttpError(400, 'फोटो वाले टेम्पलेट के लिए किसी बच्चे की JPG/PNG फोटो और https लिंक चाहिए');
+  const job = wa.build(kind, { student: fake, data: { name: fake.name, time: clock(), picker: 'Rakesh (Uncle)' }, school: s.schoolName, lang: 'en', tpl: { [which]: only[which] }, photoUrl });
+  try {
+    const r = await wa.send({ to, ...job });
+    await audit(req, 'wa.test', `${which} ${to} ${r.requestId || ''}`);
+    res.json({ ok: true, to, template: job.name, requestId: r.requestId, withPhoto: Boolean(job.imageUrl) });
+  } catch (e) {
     throw new HttpError(502, e.message);
   }
 });

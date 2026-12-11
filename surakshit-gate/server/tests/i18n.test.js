@@ -7,7 +7,8 @@ const { translate, FIELDS } = require('../src/i18n');
 // Every Hindi message the server can send to the screen must have an English version.
 test('every server message has an English translation', () => {
   // telegram.js writes each message in the parent's own language already
-  const skip = ['texts.js', 'alerts.js', 'seed.js', 'csv.js', 'i18n.js', 'Setting.js', 'telegram.js'];
+  // apitxtwa.js: WhatsApp template values, already written in both languages for the parent
+  const skip = ['texts.js', 'alerts.js', 'seed.js', 'csv.js', 'i18n.js', 'Setting.js', 'telegram.js', 'apitxtwa.js'];
   const files = [];
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.js') && !skip.includes(e.name) && files.push(path.join(d, e.name))));
   walk(path.join(__dirname, '..', 'src'));

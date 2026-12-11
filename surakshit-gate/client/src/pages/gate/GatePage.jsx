@@ -37,6 +37,7 @@ export default function GatePage() {
     setBusy(true);
     try {
       const data = await post('/gate/scan', { code });
+      if (data.duplicate) return; // server: same card a moment ago — already on screen, no new entry
       beep(true);
       setResult({ ok: true, data, at: Date.now() });
       watch(data.student.id);

@@ -132,6 +132,13 @@ const DICT = {
   'पहले OTP माँगें': 'Ask for an OTP first',
   'सही 10 अंकों का मोबाइल नंबर डालें': 'Enter a valid 10-digit mobile number',
   'OTP SMS नहीं गया — नंबर गलत': 'OTP SMS not sent — wrong number',
+  'WhatsApp टेम्पलेट सही नहीं': 'WhatsApp templates are not valid',
+  'टेम्पलेट का नाम सिर्फ छोटे अक्षर a-z, 0-9 और _ में हो (जैसा apitxt में है)': 'Template name may only have small letters a-z, 0-9 and _ (as shown in apitxt)',
+  'भाषा कोड जैसे en, en_US, hi लिखें': 'Write the language code like en, en_US, hi',
+  'apitxt WhatsApp सेट नहीं है (APITXT_AUTHKEY, APITXT_WA_PROJECT)': 'apitxt WhatsApp is not set up (APITXT_AUTHKEY, APITXT_WA_PROJECT)',
+  'टेम्पलेट चुनें': 'Choose a template',
+  'पहले इस टेम्पलेट का नाम भरें': 'Enter this template name first',
+  'फोटो वाले टेम्पलेट के लिए किसी बच्चे की JPG/PNG फोटो और https लिंक चाहिए': 'The photo template needs a child with a JPG/PNG photo and an https link',
 };
 
 const f = (hi) => FIELDS[hi] || hi;

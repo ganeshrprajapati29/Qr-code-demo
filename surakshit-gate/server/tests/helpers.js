@@ -8,6 +8,7 @@ process.env.DEMO_DELIVER_MS = '30';
 process.env.SCHEDULER = 'off';
 process.env.PUBLIC_URL = 'https://gate.example.test';
 process.env.COOKIE_SECURE = 'false'; // supertest talks plain http
+process.env.SCAN_LOCK_MS = '0'; // old tests scan twice on purpose; scanlock.test.js turns it on
 
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');

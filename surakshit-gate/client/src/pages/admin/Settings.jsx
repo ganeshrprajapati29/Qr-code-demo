@@ -71,6 +71,7 @@ export default function Settings() {
         <ErrorBox error={error} />
         <button className="btn btn-primary">{t('सेव करें')}</button>
       </form>
+      <WaApitxtCard wa={s.waApitxt} onSaved={(settings) => setS(settings)} />
       <SmsCard sms={s.sms} />
       <TwilioCard tw={s.twilio} />
       <TelegramStatus tg={s.telegram} />
@@ -85,6 +86,75 @@ export default function Settings() {
 
 const WEEKDAYS = [ // i18n-keys
  'रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'];
+
+const WA_TEMPLATES = [
+  ['arrivalPhoto', 'आना (बच्चे की फोटो के साथ)', 'Hello {{1}}, Your child {{2}} has arrived at school. Arrival Time: {{3}} School: {{4}}', true], // i18n-keys
+  ['arrival', 'आना (बिना फोटो)', 'Hello {{1}}, Your child {{2}} … at {{3}}. School: {{4}}'], // i18n-keys
+  ['status', 'स्टेटस (निकलना, नहीं आया, पिकअप माँग + OTP, अलर्ट)', 'Hello {{1}} … {{2}}. Status: {{3}} Date: {{4}} Time: {{5}} School: {{6}}'], // i18n-keys
+  ['pickupDone', 'पिकअप पूरा', 'Hello {{1}}, Pickup verification successful. Student: {{2}} … person: {{3}} Date: {{4}} Time: {{5}} School: {{6}}'], // i18n-keys
+];
+
+function WaApitxtCard({ wa, onSaved }) {
+  const toast = useToast();
+  const [tpl, setTpl] = useState(wa?.templates || {});
+  const [to, setTo] = useState(wa?.testTo || '');
+  const [busy, setBusy] = useState('');
+  if (!wa) return null;
+  const set = (k, f) => (e) => setTpl({ ...tpl, [k]: { ...tpl[k], [f]: f === 'name' ? e.target.value.toLowerCase().replace(/\s+/g, '_') : e.target.value } });
+  async function save(e) {
+    e.preventDefault();
+    setBusy('save');
+    try {
+      const r = await put('/admin/settings', { waTemplates: tpl });
+      onSaved(r.settings);
+      toast(t('सेव हुआ'));
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      setBusy('');
+    }
+  }
+  async function test(k) {
+    setBusy(k);
+    try {
+      const r = await post('/admin/wa/test', { template: k, to });
+      toast(t('टेस्ट WhatsApp भेजा: {to}{photo}', { to: r.to, photo: r.withPhoto ? ' + 📷' : '' }));
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      setBusy('');
+    }
+  }
+  return (
+    <section className="card mt" data-testid="wa-apitxt-card">
+      <div className="row between center-v"><b>🟢 {t('WhatsApp टेम्पलेट (apitxt)')}</b>{wa.enabled ? <span className="chip chip-green">{t('चालू')}</span> : <span className="chip chip-grey">{t('सेट नहीं')}</span>}</div>
+      {!wa.enabled ? <p className="tiny muted">{t('सर्वर पर APITXT_AUTHKEY और APITXT_WA_PROJECT (PROJ_…) डालें।')}</p> : (
+        <form className="form" onSubmit={save}>
+          <p className="tiny muted">{t('प्रोजेक्ट')}: <span className="mono">{wa.project}</span> · {t('भेजे गए')}: {wa.sent}{wa.testTo && <> · <b className="c-red">{t('टेस्ट मोड: सारे मैसेज {to} पर', { to: wa.testTo })}</b></>}</p>
+          <p className="tiny muted">{t('apitxt → WhatsApp → Templates में जो नाम है वही लिखें (Meta से APPROVED होना ज़रूरी)। जब तक मंज़ूर नहीं, मैसेज Telegram / ऑफिस की WhatsApp कतार में जाते हैं — कोई मैसेज छूटता नहीं।')}</p>
+          {!wa.photos && <p className="tiny c-red">{t('फोटो सिर्फ HTTPS लिंक पर जाती है — अभी सिर्फ टेक्स्ट जाएगा।')}</p>}
+          {wa.lastError && <p className="alert alert-red tiny">{t('आख़िरी दिक्कत:')} {wa.lastError}</p>}
+          {WA_TEMPLATES.map(([k, label, body, photo]) => (
+            <div key={k} className="wa-tpl">
+              <b className="small">{t(label)}</b>
+              <span className="tiny muted mono">{body}{photo && ' + 📷'}</span>
+              <div className="row gap center-v">
+                <input value={tpl[k]?.name || ''} onChange={set(k, 'name')} placeholder={t('टेम्पलेट का नाम')} aria-label={t('टेम्पलेट का नाम')} autoCapitalize="none" className="grow" />
+                <input className="lang" value={tpl[k]?.lang || ''} onChange={set(k, 'lang')} placeholder="en_US" aria-label={t('भाषा कोड')} />
+                <button type="button" className="btn btn-outline btn-sm" disabled={!!busy || !tpl[k]?.name || to.length !== 10} onClick={() => test(k)}>{busy === k ? '…' : t('टेस्ट')}</button>
+              </div>
+            </div>
+          ))}
+          <div className="row gap center-v">
+            <span className="tiny muted">{t('टेस्ट नंबर')}</span>
+            <input value={to} onChange={(e) => setTo(e.target.value.replace(/\D/g, '').slice(0, 10))} inputMode="numeric" placeholder={t('10 अंक')} style={{ maxWidth: 140 }} />
+          </div>
+          <button className="btn btn-primary" disabled={busy === 'save'}>{t('टेम्पलेट सेव करें')}</button>
+        </form>
+      )}
+    </section>
+  );
+}
 
 function SmsCard({ sms }) {
   const toast = useToast();

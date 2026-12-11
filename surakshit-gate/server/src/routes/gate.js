@@ -42,9 +42,32 @@ async function state(student, today) {
 }
 
 // POST /api/gate/scan { code }  -> first scan of the day = arrival (record + message)
+// Duplicate scan prevention: the same card within SCAN_LOCK_MS (camera held in front, double tap,
+// network retry, two guards) gets the FIRST scan's answer back, marked duplicate — no new entry,
+// no new alert, no new message. Kept in memory per card (one app process).
+const scanLockMs = () => Number(process.env.SCAN_LOCK_MS ?? 5000);
+const recentScans = new Map(); // card token -> { at, job }
+function lockedScan(token, run) {
+  const ms = scanLockMs();
+  if (!(ms > 0)) return run().then((body) => ({ body }), (error) => ({ error }));
+  const now = Date.now();
+  for (const [k, v] of recentScans) if (now - v.at > ms) recentScans.delete(k);
+  const hit = recentScans.get(token);
+  if (hit) return hit.job.then((r) => ({ ...r, body: { ...r.body, duplicate: true } }));
+  const job = run().then((body) => ({ body }), (error) => ({ error }));
+  recentScans.set(token, { at: now, job });
+  return job;
+}
+
 router.post('/scan', async (req, res) => {
   const token = parseQr(req.body?.code);
   if (!token) throw new HttpError(400, 'यह स्कूल का QR कार्ड नहीं है', { reason: 'NOT_OUR_CARD' });
+  const r = await lockedScan(token, () => scanCard(req, token));
+  if (r.error) throw r.error; // same error again (one alert only)
+  res.json(r.body);
+});
+
+async function scanCard(req, token) {
   const { student, revoked } = await findByCard(token);
   if (!student) {
     await raise('unknown_card', {}, { time: clock() });
@@ -84,10 +107,11 @@ router.post('/scan', async (req, res) => {
     const alerted = morning && !mistake;
     // atomic counter, so two guards scanning together are both counted
     const upd = await Attendance.findOneAndUpdate(
-      { _id: att._id },
+      { _id: att._id, inAt: { $lte: new Date(now - scanLockMs()) }, $or: [{ lastScanAt: null }, { lastScanAt: { $lte: new Date(now - scanLockMs()) } }] },
       { $inc: { scans: 1 }, $set: { lastScanAt: now }, $push: { repeatScans: { $each: [{ at: now, by: req.user._id, alerted }], $slice: -20 } } },
       { returnDocument: 'after' }
     );
+    if (!upd) return { event, repeat: null, duplicate: true, student: studentCard(student), ...(await state(student, today)) }; // same card seconds ago
     repeat = { count: upd.scans, firstAt: att.inAt, previousAt: prev, morning, alerted, dismissalTime: s.dismissalTime };
     if (alerted) {
       await raise('repeat_scan', { student: student._id, className: student.className }, {
@@ -95,8 +119,8 @@ router.post('/scan', async (req, res) => {
       });
     }
   }
-  res.json({ event, repeat, student: studentCard(student), ...(await state(student, today)) });
-});
+  return { event, repeat, student: studentCard(student), ...(await state(student, today)) };
+}
 
 // GET /api/gate/students/:id  -> refresh (message ticks)
 router.get('/students/:id', async (req, res) => {

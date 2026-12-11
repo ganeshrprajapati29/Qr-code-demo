@@ -1,0 +1,166 @@
+// apitxt WhatsApp templates: right template + variables + photo for every parent message; fallbacks
+const { test, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('http');
+const { start, stop, reset, as, JPEG } = require('./helpers');
+const config = require('../src/config');
+const { notify } = require('../src/services/notify');
+const Message = require('../src/models/Message');
+const Setting = require('../src/models/Setting');
+
+const fake = { calls: [], reply: null, server: null };
+before(async () => {
+  await start();
+  await new Promise((resolve) => {
+    fake.server = http.createServer((req, res) => {
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', () => {
+        const body = raw ? JSON.parse(raw) : {};
+        fake.calls.push({ path: req.url, body });
+        res.setHeader('content-type', 'application/json');
+        if (req.url === '/api/sendOTP') return res.end(JSON.stringify({ status: 'success', data: { request_id: 'SMS-OTP-1' } }));
+        const r = typeof fake.reply === 'function' ? fake.reply(body) : fake.reply;
+        res.end(JSON.stringify(r || { status: 200, message: 'success', request_id: `WA_${fake.calls.length}`, total_contacts: 1 }));
+      });
+    });
+    fake.server.listen(0, '127.0.0.1', resolve);
+  });
+  Object.assign(config.sms, { key: 'test-key', base: `http://127.0.0.1:${fake.server.address().port}`, testTo: '' });
+});
+after(async () => {
+  Object.assign(config.sms, { key: '', testTo: '' });
+  Object.assign(config.apitxtWa, { project: '', testTo: '' });
+  config.messages.provider = 'demo';
+  fake.server.close();
+  await stop();
+});
+const TPL = {
+  arrivalPhoto: { name: 'school_persent_photo', lang: 'en' },
+  arrival: { name: 'school', lang: 'en_US' },
+  status: { name: 'school_status', lang: 'en_US' },
+  pickupDone: { name: 'school_pickup', lang: 'en' },
+};
+beforeEach(async () => {
+  await reset();
+  fake.calls = [];
+  fake.reply = null;
+  Object.assign(config.apitxtWa, { project: 'PROJ_test1', testTo: '' });
+  config.messages.provider = 'auto';
+  await Setting.updateOne({ _id: 'main' }, { $set: { waTemplates: TPL, schoolName: 'Demo School' } }, { upsert: true });
+});
+const wa = () => fake.calls.filter((c) => c.path === '/api/sendWA').map((c) => c.body);
+const add = async (admin, over = {}) => (await admin.post('/api/students').send({ name: 'Aarav', className: '5A', guardianName: 'Sunita', guardianPhone: '9050735382', photo: JPEG, ...over }).expect(201)).body.student;
+
+test('arrival -> photo template with the child photo as header, variables in order', async () => {
+  const admin = await as('admin');
+  const guard = await as('guard');
+  const s = await add(admin);
+  await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
+  await notify.flush();
+  const [c] = wa();
+  assert.equal(c.authkey, 'test-key');
+  assert.equal(c.project_ref_id, 'PROJ_test1');
+  assert.equal(c.template_name, 'school_persent_photo');
+  assert.equal(c.language, 'en');
+  assert.equal(c.mobiles, '919050735382');
+  assert.equal(c.body_params.length, 4);
+  assert.deepEqual([c.body_params[0], c.body_params[1], c.body_params[3]], ['Sunita', 'Aarav (Class 5A)', 'Demo School']);
+  assert.match(c.body_params[2], /\d{1,2}:\d{2}/);
+  assert.match(c.header_image_url, /^https:\/\/gate\.example\.test\/api\/public\/m\/students\//);
+  // the photo link really serves the photo (that is what WhatsApp downloads)
+  const path = c.header_image_url.replace('https://gate.example.test', '');
+  const img = await (await as()).get(path).expect(200);
+  assert.match(img.headers['content-type'], /image\/jpeg/);
+  const m = await Message.findOne({ kind: 'arrival' });
+  assert.equal(m.status, 'sent');
+  assert.equal(m.provider, 'apitxt');
+  assert.ok(m.providerId.startsWith('WA_'));
+});
+
+test('no photo -> plain arrival template; exit -> status template', async () => {
+  const admin = await as('admin');
+  const guard = await as('guard');
+  const s = await add(admin, { photo: undefined });
+  await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
+  await notify.flush();
+  assert.equal(wa()[0].template_name, 'school');
+  assert.equal(wa()[0].header_image_url, undefined);
+  await guard.post('/api/gate/exit').send({ studentId: s.id }).expect(200);
+  await notify.flush();
+  const c = wa()[1];
+  assert.equal(c.template_name, 'school_status');
+  assert.equal(c.body_params.length, 6);
+  assert.match(c.body_params[2], /Left school with parent/);
+  assert.match(c.body_params[3], /\d{2} \w{3} \d{4}/);
+});
+
+test('pickup request (link + OTP in the status) and pickup done template', async () => {
+  const admin = await as('admin');
+  const guard = await as('guard');
+  const s = await add(admin);
+  await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
+  const r = await guard.post('/api/pickups').send({ studentId: s.id, pickerName: 'Rakesh', relation: 'Uncle', photo: JPEG }).expect(201);
+  await notify.flush();
+  const req = wa().find((c) => /PICKUP REQUEST/.test(c.body_params[2]));
+  assert.ok(req, 'pickup request sent with the status template');
+  assert.ok(!/[\n\t]/.test(req.body_params.join('')), 'no new lines in WhatsApp variables');
+  const otp = req.body_params[2].match(/OTP (\d{4})/)[1];
+  const token = req.body_params[2].match(/\/p\/([A-Za-z0-9_-]+)/)[1];
+  await (await as()).post(`/api/public/pickup/${token}/decision`).send({ decision: 'yes' }).expect(200);
+  await guard.post(`/api/pickups/${r.body.pickup.id}/verify`).send({ otp }).expect(200);
+  await notify.flush();
+  const done = wa().find((c) => c.template_name === 'school_pickup');
+  assert.deepEqual([done.body_params[0], done.body_params[1]], ['Sunita', 'Aarav (Class 5A)']);
+  assert.match(done.body_params[2], /Rakesh/);
+});
+
+test('template not approved yet (203) -> message waits in the office queue; wrong number (202) -> failed', async () => {
+  const admin = await as('admin');
+  const guard = await as('guard');
+  const s = await add(admin);
+  fake.reply = { status: 203, message: 'Template not found or not approved.' };
+  await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
+  await notify.flush();
+  const m = await Message.findOne({ kind: 'arrival' });
+  assert.equal(m.status, 'pending');
+  assert.equal(m.provider, 'manual');
+  assert.match(m.error, /not approved/);
+  const st = (await admin.get('/api/admin/settings').expect(200)).body.settings;
+  assert.match(st.waApitxt.lastError, /not approved/);
+
+  fake.reply = { status: 202, message: 'No valid mobile numbers found.' };
+  await guard.post('/api/gate/exit').send({ studentId: s.id }).expect(200);
+  await notify.flush();
+  assert.equal((await Message.findOne({ kind: 'exit' })).status, 'failed');
+});
+
+test('test mode: only the test number gets WhatsApp; settings + test button', async () => {
+  config.apitxtWa.testTo = '9050735382';
+  const admin = await as('admin');
+  const guard = await as('guard');
+  const other = await add(admin, { name: 'Siya', guardianPhone: '9123456789' });
+  await guard.post('/api/gate/scan').send({ code: other.qr }).expect(200);
+  await notify.flush();
+  assert.equal(wa().length, 0);
+  assert.equal((await Message.findOne({ kind: 'arrival' })).status, 'skipped');
+
+  // bad template name refused, good one saved
+  await admin.put('/api/admin/settings').send({ waTemplates: { status: { name: 'School Status!' } } }).expect(400);
+  const saved = await admin.put('/api/admin/settings').send({ waTemplates: { status: { name: 'school_update_v2', lang: 'en_US' } } }).expect(200);
+  assert.equal(saved.body.settings.waApitxt.templates.status.name, 'school_update_v2');
+  const t = await admin.post('/api/admin/wa/test').send({ template: 'arrivalPhoto', to: '9050735382' }).expect(200);
+  assert.equal(t.body.withPhoto, true);
+  assert.equal(wa().at(-1).template_name, 'school_persent_photo');
+  await (await as('guard')).post('/api/admin/wa/test').send({ template: 'status' }).expect(403);
+});
+
+test('demo mode never calls apitxt WhatsApp', async () => {
+  config.messages.provider = 'demo';
+  const admin = await as('admin');
+  const guard = await as('guard');
+  const s = await add(admin);
+  await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
+  await notify.flush();
+  assert.equal(wa().length, 0);
+});
