@@ -49,7 +49,8 @@ const problems = [];
   if (!msgs.length) console.log('(none yet — scan a card at the gate)');
   const fmt = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   for (const m of msgs) console.log(`${fmt.format(m.createdAt)}  ${m.kind.padEnd(14)} to ${m.to}  via ${String(m.provider).padEnd(8)} ${m.status.padEnd(8)} ${m.error ? `— ${m.error.slice(0, 120)}` : ''}`);
-  const skipped = msgs.filter((m) => m.status === 'skipped').length;
+  // only a problem while test mode is still on (old skipped messages from earlier test runs are fine)
+  const skipped = config.apitxtWa.testTo ? msgs.filter((m) => m.status === 'skipped' && /test mode/i.test(m.error || '')).length : 0;
   if (skipped) problems.push(`${skipped} of the last messages were SKIPPED by test mode (only ${config.apitxtWa.testTo} receives). Change the child's parent number to the test number, or switch test mode off.`);
   if (msgs.some((m) => m.provider === 'demo')) problems.push('Some messages went to "demo" (not real): the app was in demo mode when they were made.');
 
