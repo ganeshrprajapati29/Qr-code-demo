@@ -199,3 +199,35 @@ test('installer template names (name:lang) are used when Settings is empty; Meta
     Object.assign(config.apitxtWa.templates, saved);
   }
 });
+
+test('photo template not found (203) -> same message goes with the text template; several test numbers', async () => {
+  config.apitxtWa.testTo = '9140718388,9050735382';
+  const admin = await as('admin');
+  const guard = await as('guard');
+  const s = await add(admin);
+  fake.reply = (b) => (b.template_name === 'school_persent_photo' ? { status: 203, message: 'Template not found or not approved.' } : null);
+  await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
+  await notify.flush();
+  assert.deepEqual(wa().map((c) => c.template_name), ['school_persent_photo', 'school']);
+  const m = await Message.findOne({ kind: 'arrival' });
+  assert.equal(m.status, 'sent');
+  assert.deepEqual(m.channels, ['whatsapp:school']);
+  // a number outside the test list is skipped
+  const other = await add(admin, { name: 'Siya', guardianPhone: '9123456789' });
+  await guard.post('/api/gate/scan').send({ code: other.qr }).expect(200);
+  await notify.flush();
+  assert.equal((await Message.findOne({ kind: 'arrival', student: other.id })).status, 'skipped');
+});
+
+test('Settings "check templates": approved / not found / empty, nothing sent to a real number', async () => {
+  await Setting.updateOne({ _id: 'main' }, { $set: { 'waTemplates.pickupDone': { name: '', lang: '' } } });
+  fake.reply = (b) => (b.template_name === 'school_status' ? { status: 203, message: 'Template not found or not approved.' } : { status: 202, message: 'No valid mobile numbers found.' });
+  const admin = await as('admin');
+  const r = (await admin.get('/api/admin/wa/check').expect(200)).body.templates;
+  assert.equal(r.arrivalPhoto.ok, true);
+  assert.equal(r.arrival.ok, true);
+  assert.equal(r.status.reason, 'not_found');
+  assert.equal(r.pickupDone.reason, 'empty');
+  assert.ok(wa().every((c) => c.mobiles === '12'));
+  await (await as('guard')).get('/api/admin/wa/check').expect(403);
+});

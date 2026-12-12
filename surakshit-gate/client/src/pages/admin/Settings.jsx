@@ -97,8 +97,9 @@ const WA_TEMPLATES = [
 function WaApitxtCard({ wa, onSaved }) {
   const toast = useToast();
   const [tpl, setTpl] = useState(wa?.templates || {});
-  const [to, setTo] = useState(wa?.testTo || '');
+  const [to, setTo] = useState((wa?.testTo || '').split(',')[0]);
   const [busy, setBusy] = useState('');
+  const [checked, setChecked] = useState(null);
   if (!wa) return null;
   const set = (k, f) => (e) => setTpl({ ...tpl, [k]: { ...tpl[k], [f]: f === 'name' ? e.target.value.toLowerCase().replace(/\s+/g, '_') : e.target.value } });
   async function save(e) {
@@ -108,6 +109,16 @@ function WaApitxtCard({ wa, onSaved }) {
       const r = await put('/admin/settings', { waTemplates: tpl });
       onSaved(r.settings);
       toast(t('सेव हुआ'));
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      setBusy('');
+    }
+  }
+  async function check() {
+    setBusy('check');
+    try {
+      setChecked((await get('/admin/wa/check')).templates);
     } catch (err) {
       toast(err.message, 'err');
     } finally {
@@ -138,6 +149,9 @@ function WaApitxtCard({ wa, onSaved }) {
             <div key={k} className="wa-tpl">
               <b className="small">{t(label)}</b>
               <span className="tiny muted mono">{body}{photo && ' + 📷'}</span>
+              {checked?.[k] && (checked[k].ok
+                ? <span className="tiny c-green" data-testid={`wa-ok-${k}`}>✅ {t('मंज़ूर — WhatsApp जाएगा')}</span>
+                : <span className="tiny c-red">❌ {checked[k].reason === 'empty' ? t('नाम नहीं भरा — यह मैसेज Telegram / ऑफिस कतार में जाएगा') : checked[k].reason === 'not_found' ? t('यह नाम/भाषा apitxt में नहीं मिला या अभी मंज़ूर नहीं') : checked[k].message}</span>)}
               <div className="row gap center-v">
                 <input value={tpl[k]?.name || ''} onChange={set(k, 'name')} placeholder={t('टेम्पलेट का नाम')} aria-label={t('टेम्पलेट का नाम')} autoCapitalize="none" className="grow" />
                 <input className="lang" value={tpl[k]?.lang || ''} onChange={set(k, 'lang')} placeholder="en_US" aria-label={t('भाषा कोड')} />
@@ -149,7 +163,10 @@ function WaApitxtCard({ wa, onSaved }) {
             <span className="tiny muted">{t('टेस्ट नंबर')}</span>
             <input value={to} onChange={(e) => setTo(e.target.value.replace(/\D/g, '').slice(0, 10))} inputMode="numeric" placeholder={t('10 अंक')} style={{ maxWidth: 140 }} />
           </div>
-          <button className="btn btn-primary" disabled={busy === 'save'}>{t('टेम्पलेट सेव करें')}</button>
+          <div className="row gap">
+            <button className="btn btn-primary grow" disabled={busy === 'save'}>{t('टेम्पलेट सेव करें')}</button>
+            <button type="button" className="btn btn-outline" disabled={!!busy} onClick={check}>{busy === 'check' ? '…' : t('टेम्पलेट जाँचें')}</button>
+          </div>
         </form>
       )}
     </section>

@@ -223,6 +223,16 @@ router.post('/sms/test', requireRole('admin', 'principal'), async (req, res) => 
   }
 });
 
+// ---- apitxt WhatsApp: are the template names right and approved? (nothing is sent) ----
+router.get('/wa/check', requireRole('admin', 'principal'), async (req, res) => {
+  const wa = require('../services/notify/apitxtwa');
+  if (!wa.enabled()) throw new HttpError(400, 'apitxt WhatsApp सेट नहीं है (APITXT_AUTHKEY, APITXT_WA_PROJECT)');
+  const tpl = require('../services/notify').waTemplates(await Setting.get());
+  const out = {};
+  for (const [k, t] of Object.entries(tpl)) out[k] = t.name ? { name: t.name, lang: t.lang, ...(await wa.check(t.name, t.lang)) } : { name: '', ok: false, reason: 'empty' };
+  res.json({ templates: out, testTo: config.apitxtWa.testTo, provider: config.messages.provider });
+});
+
 // ---- apitxt WhatsApp: send one template with sample values ----
 router.post('/wa/test', requireRole('admin', 'principal'), async (req, res) => {
   const wa = require('../services/notify/apitxtwa');
@@ -231,7 +241,7 @@ router.post('/wa/test', requireRole('admin', 'principal'), async (req, res) => {
   if (!wa.enabled()) throw new HttpError(400, 'apitxt WhatsApp सेट नहीं है (APITXT_AUTHKEY, APITXT_WA_PROJECT)');
   const which = req.body?.template;
   if (!['arrivalPhoto', 'arrival', 'status', 'pickupDone'].includes(which)) throw new HttpError(400, 'टेम्पलेट चुनें');
-  const to = typeof req.body?.to === 'string' ? req.body.to.replace(/\D/g, '').slice(-10) : config.apitxtWa.testTo;
+  const to = typeof req.body?.to === 'string' ? req.body.to.replace(/\D/g, '').slice(-10) : config.apitxtWa.testTo.split(',')[0];
   if (!/^[6-9]\d{9}$/.test(to || '')) throw new HttpError(400, 'सही 10 अंकों का मोबाइल नंबर डालें');
   const s = await Setting.get();
   const tpl = waTemplates(s);

@@ -95,14 +95,24 @@ async function notify({ student, kind, data, pickup = null, to, photoPath, photo
     if (way === 'apitxt') {
       // test mode: only the test number gets WhatsApp (no messages to the demo's fake parents)
       const test = config.apitxtWa.testTo;
-      if (test && test !== String(msg.to).slice(-10)) {
+      if (test && !test.split(',').includes(String(msg.to).slice(-10))) {
         msg.status = 'skipped';
-        msg.error = `WhatsApp test mode: only ${test} receives messages`;
+        msg.error = `WhatsApp test mode: only ${test} receive messages`;
         await msg.save();
         return;
       }
       try {
-        const r = await apitxtwa.send({ to: msg.to, ...wa });
+        // try the chosen template; if it is not found / not approved (203) try the next one (photo -> text)
+        let r;
+        for (const [i, job] of [wa, ...(wa.fallbacks || [])].entries()) {
+          try {
+            r = await apitxtwa.send({ to: msg.to, ...job });
+            if (i > 0) Object.assign(wa, job); // record what really went
+            break;
+          } catch (e) {
+            if (Number(e.code) !== 203 || i === (wa.fallbacks || []).length) throw e;
+          }
+        }
         msg.providerId = r.requestId;
         msg.sentTo = `91${String(msg.to).slice(-10)}`;
         msg.mediaUrl = wa.imageUrl ? 'header-image' : ''; // (the signed link itself is not stored)

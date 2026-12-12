@@ -548,4 +548,8 @@ export default {
   "आना (बिना फोटो)": "Arrival (no photo)",
   "स्टेटस (निकलना, नहीं आया, पिकअप माँग + OTP, अलर्ट)": "Status (exit, not arrived, pickup request + OTP, alerts)",
   "पिकअप पूरा": "Pickup done",
+  "मंज़ूर — WhatsApp जाएगा": "Approved — WhatsApp will go",
+  "नाम नहीं भरा — यह मैसेज Telegram / ऑफिस कतार में जाएगा": "No name — this message goes by Telegram / office queue",
+  "यह नाम/भाषा apitxt में नहीं मिला या अभी मंज़ूर नहीं": "This name/language is not in apitxt or not approved yet",
+  "टेम्पलेट जाँचें": "Check templates",
 };

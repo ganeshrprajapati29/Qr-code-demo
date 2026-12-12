@@ -39,12 +39,12 @@ function build(kind, { student, data, school, lang, tpl, photoUrl, at = new Date
   const child = student ? `${student.name} (Class ${student.className})` : data.name;
   const pick = (key) => (tpl?.[key]?.name ? { name: tpl[key].name.trim(), lang: (tpl[key].lang || '').trim() } : null);
   if (kind === 'arrival') {
-    const p = photoUrl && pick('arrivalPhoto');
-    if (p) return { ...p, params: [parent, child, data.time, school], imageUrl: photoUrl };
-    const t = pick('arrival');
-    if (t) return { ...t, params: [parent, child, data.time, school] };
-    if (pick('status')) return { ...pick('status'), params: [parent, child, 'Arrived at school / स्कूल पहुँच गए', dateFmt.format(at), data.time, school] };
-    return null;
+    // in order of preference; later ones are used if an earlier template is not found / not approved
+    const list = [];
+    if (photoUrl && pick('arrivalPhoto')) list.push({ ...pick('arrivalPhoto'), params: [parent, child, data.time, school], imageUrl: photoUrl });
+    if (pick('arrival')) list.push({ ...pick('arrival'), params: [parent, child, data.time, school] });
+    if (pick('status')) list.push({ ...pick('status'), params: [parent, child, 'Arrived at school / स्कूल पहुँच गए', dateFmt.format(at), data.time, school] });
+    return list.length ? { ...list[0], fallbacks: list.slice(1) } : null;
   }
   if (kind === 'pickup_done') {
     const t = pick('pickupDone');
@@ -91,4 +91,20 @@ async function send({ to, name, lang, params, imageUrl }) {
   throw e;
 }
 
-module.exports = { enabled, build, send, clean, state, WaError };
+// Is this template usable? Sends to an invalid number on purpose, so nothing is delivered:
+// 202 "No valid mobile numbers" = template found & approved; 203 = name/language wrong or not approved.
+async function check(name, lang) {
+  const body = { authkey: config.sms.key, project_ref_id: config.apitxtWa.project, template_name: name, mobiles: '12', body_params: ['a', 'b', 'c', 'd'] };
+  if (lang) body.language = lang;
+  try {
+    const r = await fetch(`${config.sms.base}/api/sendWA`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+    const d = await r.json().catch(() => ({}));
+    if (Number(d.status) === 202) return { ok: true };
+    if (Number(d.status) === 203) return { ok: false, reason: 'not_found', message: d.message };
+    return { ok: false, reason: 'api', message: `${d.status ?? r.status}: ${d.message || ''}` };
+  } catch (e) {
+    return { ok: false, reason: 'network', message: e.cause?.code || e.message };
+  }
+}
+
+module.exports = { enabled, build, send, check, clean, state, WaError };
