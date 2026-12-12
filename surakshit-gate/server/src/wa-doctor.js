@@ -1,5 +1,5 @@
 // WhatsApp / SMS check-up for the server. Run on the VPS:
-//   cd /opt/surakshit-gate/app/server && sudo -u sgate ../../node/bin/node src/wa-doctor.js [10-digit mobile]
+//   cd /opt/surakshit-gate/app/server && runuser -u sgate -- /opt/surakshit-gate/node/bin/node src/wa-doctor.js [10-digit mobile]
 // Prints the settings, the last messages with their errors, and checks every template with apitxt
 // (using an invalid number, so nothing is sent). With a mobile number it also sends ONE real test WhatsApp.
 const mongoose = require('mongoose');

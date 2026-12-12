@@ -246,7 +246,7 @@ if [ -n "${APITXT_WA_PROJECT:-}" ]; then
   [[ "$APITXT_WA_PROJECT" =~ ^PROJ_[A-Za-z0-9]{6,40}$ ]] || die "APITXT_WA_PROJECT should look like PROJ_a1b2c3d4e5f6"
   grep -qE '^APITXT_AUTHKEY=.+' $ENVF || [ -n "${APITXT_AUTHKEY:-}" ] || die "APITXT_WA_PROJECT needs APITXT_AUTHKEY too"
   # test mode: ONLY these numbers get WhatsApp (comma separated). APITXT_WA_TEST_TO=off -> real parent numbers
-  [[ -z "${APITXT_WA_TEST_TO:-}" || "$APITXT_WA_TEST_TO" = off || "$APITXT_WA_TEST_TO" =~ ^[6-9][0-9]{9}(,[6-9][0-9]{9})*$ ]] || die "APITXT_WA_TEST_TO should be 10-digit numbers, comma separated (or off)"
+  [[ -z "${APITXT_WA_TEST_TO:-}" || "$APITXT_WA_TEST_TO" = off || "$APITXT_WA_TEST_TO" =~ ^[6-9][0-9]{9}(,[6-9][0-9]{9})*$ ]] || die "APITXT_WA_TEST_TO='$APITXT_WA_TEST_TO' is wrong: write 10-digit mobile numbers, comma separated, e.g. 9876543210,9123456780 (or off)"
   set_env APITXT_WA_PROJECT "$APITXT_WA_PROJECT"
   if [ "${APITXT_WA_TEST_TO:-}" = off ]; then set_env APITXT_WA_TEST_TO "" ; set_env SMS_TEST_TO ""; echo "WhatsApp + SMS test mode OFF: real parent numbers"
   elif [ -n "${APITXT_WA_TEST_TO:-}" ]; then set_env APITXT_WA_TEST_TO "$APITXT_WA_TEST_TO"; fi
