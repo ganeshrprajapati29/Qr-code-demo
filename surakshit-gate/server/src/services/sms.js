@@ -36,6 +36,7 @@ async function call(path, params) {
 
 // test mode: only the test number gets SMS (no cost / no SMS to fake parents)
 function blockedByTestMode(mobile) {
+  if (require('../utils/demoNumber').isDemoNumber(mobile)) return true; // made-up demo number
   return Boolean(config.sms.testTo && config.sms.testTo !== mobile);
 }
 

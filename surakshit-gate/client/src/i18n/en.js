@@ -498,7 +498,7 @@ export default {
   "फोटो सिर्फ HTTPS लिंक पर जाती है — अभी सिर्फ टेक्स्ट जाएगा।": "Photos need an HTTPS link — only text will be sent for now.",
   "टेस्ट WhatsApp भेजें (फोटो के साथ)": "Send test WhatsApp (with photo)",
   "सर्वर पर TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM डालें।": "Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM on the server.",
-  "टेस्ट मोड — नहीं भेजा": "Test mode — not sent",
+  "नहीं भेजा — टेस्ट मोड या डेमो नंबर": "Not sent — test mode or demo number",
   "आख़िरी दिक्कत:": "Last problem:",
   "Twilio Trial अकाउंट पर WhatsApp सिर्फ टेम्पलेट से जाता है और टेम्पलेट Trial पर नहीं बनते — Twilio अकाउंट Upgrade करें। तब तक मैसेज ऑफिस की WhatsApp कतार में जाते हैं।": "On a Twilio Trial account WhatsApp only accepts templates, and templates cannot be created on Trial — upgrade the Twilio account. Until then messages go to the office WhatsApp queue.",
   "यूज़रनेम डालें": "Enter the username",

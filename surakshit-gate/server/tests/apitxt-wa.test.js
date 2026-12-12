@@ -231,3 +231,18 @@ test('Settings "check templates": approved / not found / empty, nothing sent to 
   assert.ok(wa().every((c) => c.mobiles === '12'));
   await (await as('guard')).get('/api/admin/wa/check').expect(403);
 });
+
+test('made-up demo numbers (90000XXXXX) never use WhatsApp credit; real numbers do', async () => {
+  const admin = await as('admin');
+  const guard = await as('guard');
+  const demo = await add(admin, { name: 'Demo', guardianPhone: '9000010005' });
+  const real = await add(admin, { name: 'Real', guardianPhone: '9123456789' });
+  await guard.post('/api/gate/scan').send({ code: demo.qr }).expect(200);
+  await guard.post('/api/gate/scan').send({ code: real.qr }).expect(200);
+  await notify.flush();
+  assert.equal(wa().length, 1);
+  assert.equal(wa()[0].mobiles, '919123456789');
+  const d = await Message.findOne({ student: demo.id });
+  assert.equal(d.status, 'skipped');
+  assert.match(d.error, /Demo number/);
+});

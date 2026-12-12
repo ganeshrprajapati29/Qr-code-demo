@@ -11,6 +11,7 @@ const telegram = require('../telegram');
 const twilio = require('./twilio');
 const sms = require('../sms');
 const apitxtwa = require('./apitxtwa');
+const { isDemoNumber } = require('../../utils/demoNumber');
 
 // template names: Settings (admin can change them) over the installer's starting values
 function waTemplates(s) {
@@ -94,6 +95,12 @@ async function notify({ student, kind, data, pickup = null, to, photoPath, photo
   const job = (async () => {
     if (way === 'apitxt') {
       // test mode: only the test number gets WhatsApp (no messages to the demo's fake parents)
+      if (isDemoNumber(msg.to)) {
+        msg.status = 'skipped';
+        msg.error = 'Demo number (made-up), WhatsApp not sent — put the real parent number';
+        await msg.save();
+        return;
+      }
       const test = config.apitxtWa.testTo;
       if (test && !test.split(',').includes(String(msg.to).slice(-10))) {
         msg.status = 'skipped';
