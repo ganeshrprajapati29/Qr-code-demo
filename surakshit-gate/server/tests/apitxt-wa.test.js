@@ -201,7 +201,7 @@ test('installer template names (name:lang) are used when Settings is empty; Meta
 });
 
 test('photo template not found (203) -> same message goes with the text template; several test numbers', async () => {
-  config.apitxtWa.testTo = '9140718388,9050735382';
+  config.apitxtWa.testTo = '9123456780,9050735382';
   const admin = await as('admin');
   const guard = await as('guard');
   const s = await add(admin);
