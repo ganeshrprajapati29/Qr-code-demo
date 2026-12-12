@@ -248,6 +248,13 @@ if [ -n "${APITXT_WA_PROJECT:-}" ]; then
   [[ -z "${APITXT_WA_TEST_TO:-}" || "$APITXT_WA_TEST_TO" =~ ^[6-9][0-9]{9}$ ]] || die "APITXT_WA_TEST_TO should be a 10-digit Indian mobile number"
   set_env APITXT_WA_PROJECT "$APITXT_WA_PROJECT"
   [ -n "${APITXT_WA_TEST_TO:-}" ] && set_env APITXT_WA_TEST_TO "$APITXT_WA_TEST_TO"
+  # approved template names, "name" or "name:lang" (can also be typed in the app: Settings)
+  for k in APITXT_WA_TPL_ARRIVAL_PHOTO APITXT_WA_TPL_ARRIVAL APITXT_WA_TPL_STATUS APITXT_WA_TPL_PICKUP_DONE; do
+    v="${!k:-}"
+    [ -z "$v" ] && continue
+    [[ "$v" =~ ^[a-z0-9_]+(:[a-z]{2,3}(_[A-Z]{2})?)?$ ]] || die "$k should look like school or school:en_US"
+    set_env "$k" "$v"
+  done
   set_env MESSAGE_PROVIDER auto
   echo "apitxt WhatsApp saved (project $APITXT_WA_PROJECT); messages: auto"
 fi

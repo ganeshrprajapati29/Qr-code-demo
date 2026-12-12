@@ -17,7 +17,8 @@ function waTemplates(s) {
   const out = {};
   for (const k of ['arrivalPhoto', 'arrival', 'status', 'pickupDone']) {
     const t = s.waTemplates?.[k];
-    out[k] = t?.name ? { name: t.name, lang: t.lang || '' } : { name: config.apitxtWa.templates[k] || '', lang: '' };
+    const [name = '', lang = ''] = String(config.apitxtWa.templates[k] || '').split(':').map((x) => x.trim());
+    out[k] = t?.name ? { name: t.name, lang: t.lang || '' } : { name, lang };
   }
   return out;
 }

@@ -46,6 +46,7 @@ const config = {
     project: process.env.APITXT_WA_PROJECT || '', // project_ref_id, e.g. PROJ_xxxxxxxxxxxx
     testTo: (process.env.APITXT_WA_TEST_TO || process.env.SMS_TEST_TO || '').replace(/\D/g, '').slice(-10),
     // starting template names (can be changed later in Settings without a restart)
+    // value "name" or "name:lang", e.g. APITXT_WA_TPL_ARRIVAL=school:en_US
     templates: {
       arrivalPhoto: process.env.APITXT_WA_TPL_ARRIVAL_PHOTO || '',
       arrival: process.env.APITXT_WA_TPL_ARRIVAL || '',

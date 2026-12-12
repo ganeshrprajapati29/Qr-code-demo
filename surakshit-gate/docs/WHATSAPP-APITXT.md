@@ -29,7 +29,14 @@ APITXT_AUTHKEY=<key>
 APITXT_WA_PROJECT=PROJ_xxxxxxxxxxxx     # WhatsApp → Onboard → Project Ref ID
 APITXT_WA_TEST_TO=9XXXXXXXXX            # optional: ONLY this number gets WhatsApp (falls back to SMS_TEST_TO)
 MESSAGE_PROVIDER=auto
+# starting template names ("name" or "name:lang"); Settings in the app overrides them
+APITXT_WA_TPL_ARRIVAL_PHOTO=school_persent_:en
+APITXT_WA_TPL_ARRIVAL=school:en_US
+APITXT_WA_TPL_STATUS=
+APITXT_WA_TPL_PICKUP_DONE=
 ```
+
+The test number must NOT be the WhatsApp Business number itself: Meta refuses that with `(#100) Invalid parameter`.
 
 ## When a send fails
 

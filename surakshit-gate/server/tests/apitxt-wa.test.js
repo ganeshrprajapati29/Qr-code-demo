@@ -164,3 +164,38 @@ test('demo mode never calls apitxt WhatsApp', async () => {
   await notify.flush();
   assert.equal(wa().length, 0);
 });
+
+test('installer template names (name:lang) are used when Settings is empty; Meta per-number failure is shown', async () => {
+  await Setting.updateOne({ _id: 'main' }, { $set: { waTemplates: {} } });
+  const saved = { ...config.apitxtWa.templates };
+  Object.assign(config.apitxtWa.templates, { arrivalPhoto: 'school_persent_:en', arrival: 'school:en_US' });
+  try {
+    const admin = await as('admin');
+    const guard = await as('guard');
+    const s = await add(admin);
+    await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
+    await notify.flush();
+    assert.deepEqual([wa()[0].template_name, wa()[0].language], ['school_persent_', 'en']);
+    assert.ok(wa()[0].header_image_url);
+
+    // apitxt says "failed" for the number (Meta #100): not marked sent, goes to the office queue with the reason
+    fake.reply = { status: 400, message: 'failed', sent: 0, failed: 1, details: [{ mobile: '919050735382', status: 'Failed', message_id: null, error: '100: (#100) Invalid parameter' }] };
+    const s2 = await add(admin, { name: 'Kabir', photo: undefined });
+    await guard.post('/api/gate/scan').send({ code: s2.qr }).expect(200);
+    await notify.flush();
+    assert.deepEqual([wa()[1].template_name, wa()[1].language], ['school', 'en_US']);
+    const m = await Message.findOne({ kind: 'arrival', student: s2.id });
+    assert.equal(m.status, 'pending');
+    assert.match(m.error, /Invalid parameter/);
+
+    // success with Meta message id
+    fake.reply = { status: 200, message: 'success', request_id: 'TXN_1', sent: 1, details: [{ status: 'Sent', message_id: 'wamid.ABC', error: null }] };
+    await guard.post('/api/gate/exit').send({ studentId: s.id }).expect(200); // exit -> status template (not set) -> no WhatsApp
+    const s3 = await add(admin, { name: 'Diya' });
+    await guard.post('/api/gate/scan').send({ code: s3.qr }).expect(200);
+    await notify.flush();
+    assert.equal((await Message.findOne({ kind: 'arrival', student: s3.id })).providerId, 'wamid.ABC');
+  } finally {
+    Object.assign(config.apitxtWa.templates, saved);
+  }
+});

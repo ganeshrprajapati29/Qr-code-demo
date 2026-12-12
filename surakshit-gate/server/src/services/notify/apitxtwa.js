@@ -72,17 +72,21 @@ async function send({ to, name, lang, params, imageUrl }) {
   }
   const d = await res.json().catch(() => ({}));
   const code = d.status;
-  if (code === 200 || code === '200' || code === 'success' || d.message === 'success') {
+  // per-number result from Meta, e.g. {"status":400,"message":"failed","details":[{"status":"Failed","error":"100: (#100) Invalid parameter"}]}
+  const detail = Array.isArray(d.details) ? d.details[0] : null;
+  const ok = (code === 200 || code === '200' || code === 'success' || d.message === 'success') && !(detail && detail.status && !/sent|success|accepted|queued/i.test(detail.status));
+  if (ok) {
     state.lastError = '';
     state.lastOkAt = new Date();
     state.sent += 1;
-    return { requestId: d.request_id || null };
+    return { requestId: detail?.message_id || d.request_id || null };
   }
   if (Number(code) === 311) return { requestId: null, duplicate: true }; // same message < 15 s ago: already sent
-  const msg = d.errors?.map((x) => x.message).join(', ') || d.message || `HTTP ${res.status}`;
+  const msg = detail?.error || d.errors?.map((x) => x.message).join(', ') || d.message || `HTTP ${res.status}`;
   const e = new WaError(`WhatsApp (${code ?? res.status}): ${msg}`);
   e.code = code;
-  e.numberProblem = Number(code) === 202;
+  // 202 no valid number; Meta 131026 = number not on WhatsApp / cannot receive
+  e.numberProblem = Number(code) === 202 || /\b131026\b|not a valid whatsapp|not on whatsapp/i.test(msg);
   state.lastError = `${name}: ${e.message}`.slice(0, 250);
   throw e;
 }
