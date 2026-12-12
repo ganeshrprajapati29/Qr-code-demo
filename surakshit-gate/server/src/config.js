@@ -44,7 +44,7 @@ const config = {
   // apitxt WhatsApp (Meta Cloud API templates) — same APITXT_AUTHKEY as SMS
   apitxtWa: {
     project: process.env.APITXT_WA_PROJECT || '', // project_ref_id, e.g. PROJ_xxxxxxxxxxxx
-    // test mode: ONLY these numbers get WhatsApp (comma separated, e.g. 9140718388,9876543210); empty = real parents
+    // test mode: ONLY these numbers get WhatsApp (comma separated, e.g. 9876543210,9123456780); empty = real parents
     testTo: (process.env.APITXT_WA_TEST_TO || process.env.SMS_TEST_TO || '').split(',').map((x) => x.replace(/\D/g, '').slice(-10)).filter((x) => x.length === 10).join(','),
     // starting template names (can be changed later in Settings without a restart)
     // value "name" or "name:lang", e.g. APITXT_WA_TPL_ARRIVAL=school:en_US
