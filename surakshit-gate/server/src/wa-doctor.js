@@ -9,6 +9,8 @@ const Setting = require('./models/Setting');
 const Student = require('./models/Student');
 const wa = require('./services/notify/apitxtwa');
 const { waTemplates } = require('./services/notify');
+const sms = require('./services/sms');
+const User = require('./models/User');
 
 const mask = (s) => (s ? `${s.slice(0, 4)}…${s.slice(-4)} (${s.length} chars)` : '(empty)');
 const line = (ok, text) => console.log(`${ok === true ? '✅' : ok === false ? '❌' : '⚠️ '} ${text}`);
@@ -30,7 +32,7 @@ const problems = [];
   const s = await Setting.get();
   const tpl = waTemplates(s);
   console.log('\n=== Templates in use (Settings in the app, else .env) ===');
-  for (const [k, t] of Object.entries(tpl)) console.log(`${k.padEnd(13)} ${t.name ? `${t.name}${t.lang ? ` [${t.lang}]` : ''}` : '(not set -> this message goes to the office WhatsApp queue)'}`);
+  for (const [k, t] of Object.entries(tpl)) console.log(`${k.padEnd(13)} ${t.name ? `${t.name}${t.lang ? ` [${t.lang}]` : ''}` : k === 'otp' ? '(not set -> OTP goes by SMS only)' : '(not set -> this message goes to the office WhatsApp queue)'}`);
 
   console.log('\n=== apitxt check (invalid number, nothing is sent) ===');
   if (config.sms.key && config.apitxtWa.project) {
@@ -44,6 +46,24 @@ const problems = [];
     }
   }
 
+  console.log('\n=== Header image (templates with a photo header need it) ===');
+  const img = wa.defaultImage();
+  if (!img) { line(false, 'PUBLIC_URL is not https: no header image'); problems.push('PUBLIC_URL must be https for WhatsApp header images.'); } else {
+    try {
+      const r = await fetch(img, { signal: AbortSignal.timeout(15000) });
+      const type = r.headers.get('content-type') || '';
+      if (r.ok && /image\//.test(type)) line(true, `${img} -> ${r.status} ${type}`);
+      else { line(false, `${img} -> ${r.status} ${type}`); problems.push('The default header image link does not open: run the installer again (old app version?).'); }
+    } catch (e) {
+      line('warn', `${img} -> cannot open from this server (${e.cause?.code || e.message}); WhatsApp may still reach it`);
+    }
+  }
+
+  console.log('\n=== Staff mobiles (WhatsApp alerts + OTP login) ===');
+  const staff = await User.find({ active: true, role: { $in: ['admin', 'principal'] } }).select('name username role mobile');
+  for (const u of staff) console.log(`${u.role.padEnd(10)} ${u.username.padEnd(14)} ${u.mobile || '(no mobile -> no WhatsApp alerts)'}`);
+  if (!staff.some((u) => u.mobile)) problems.push('No admin/principal has a mobile: staff alerts cannot go on WhatsApp. Add one on the Logins page.');
+
   console.log('\n=== Last 15 parent messages ===');
   const msgs = await Message.find({}).sort({ createdAt: -1 }).limit(15);
   if (!msgs.length) console.log('(none yet — scan a card at the gate)');
@@ -52,6 +72,9 @@ const problems = [];
   // only a problem while test mode is still on (old skipped messages from earlier test runs are fine)
   const skipped = config.apitxtWa.testTo ? msgs.filter((m) => m.status === 'skipped' && /test mode/i.test(m.error || '')).length : 0;
   if (skipped) problems.push(`${skipped} of the last messages were SKIPPED by test mode (only ${config.apitxtWa.testTo} receives). Change the child's parent number to the test number, or switch test mode off.`);
+  const selfSend = msgs.find((m) => m.kind === 'staff_alert' && /#100\) Invalid parameter/.test(m.error || ''));
+  if (selfSend) problems.push(`Staff alert to ${selfSend.to} failed with (#100): this is probably the WhatsApp BUSINESS number itself, which cannot receive. Put a different mobile for that login (Logins page).`);
+  if (msgs.some((m) => /image\.link is not a valid URI/.test(m.error || ''))) line('warn', 'Messages with "image.link is not a valid URI" were made BEFORE the header-image fix. New messages carry the image (see the real test below).');
   if (msgs.some((m) => m.provider === 'demo')) problems.push('Some messages went to "demo" (not real): the app was in demo mode when they were made.');
 
   const tests = config.apitxtWa.testTo ? await Student.countDocuments({ active: true, guardianPhone: { $in: config.apitxtWa.testTo.split(',') } }) : null;
@@ -59,19 +82,34 @@ const problems = [];
 
   const to = (process.argv[2] || '').replace(/\D/g, '').slice(-10);
   if (to) {
-    console.log(`\n=== Real test WhatsApp to ${to} ===`);
-    const t = tpl.arrival.name ? 'arrival' : null;
-    if (!t) line(false, 'arrival template not set');
-    else {
-      const job = wa.build('arrival', { student: { name: 'Test Child', className: '5A', guardianName: 'Parent' }, data: { time: new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }) }, school: s.schoolName, lang: 'en', tpl: { arrival: tpl.arrival } });
+    console.log(`\n=== Real test to ${to}: every template + SMS OTP ===`);
+    const now = new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
+    const kid = { name: 'Test Child', className: '5A', guardianName: 'Parent' };
+    const cases = [
+      ['arrival', 'arrival', { time: now }],
+      ['status', 'exit', { name: kid.name, time: now }],
+      ['pickupDone', 'pickup_done', { name: kid.name, picker: 'Rakesh (Uncle)', time: now }],
+    ];
+    for (const [k, kind, data] of cases) {
+      if (!tpl[k].name) { line('warn', `${k}: template not set`); continue; }
+      const job = wa.build(kind, { student: kid, data, school: s.schoolName, lang: 'en', tpl: { [k]: tpl[k] } });
       try {
         const r = await wa.send({ to, ...job });
-        line(true, `sent with "${job.name}" — Meta id ${r.requestId}`);
+        line(true, `${k} ("${job.name}") sent — Meta id ${r.requestId}`);
       } catch (e) {
-        line(false, e.message);
-        problems.push(`Real test failed: ${e.message}`);
+        line(false, `${k} ("${job.name}"): ${e.message}`);
+        problems.push(`Real test ${k} failed: ${e.message}`);
       }
     }
+    if (sms.enabled()) {
+      try {
+        const r = await sms.sendOtp(to, '1234');
+        line(true, `SMS OTP 1234 ${r.skipped ? 'SKIPPED (SMS test mode)' : `sent — ${r.requestId}`}`);
+      } catch (e) {
+        line(false, `SMS OTP: ${e.message}`);
+        problems.push(`SMS OTP failed: ${e.message}`);
+      }
+    } else line(false, 'SMS OTP: APITXT_AUTHKEY not set');
   }
 
   console.log('\n=== Result ===');

@@ -129,4 +129,4 @@ async function check(name, lang) {
   }
 }
 
-module.exports = { enabled, build, send, check, clean, state, WaError, dateFmt, timeFmt };
+module.exports = { enabled, build, send, check, clean, state, WaError, dateFmt, timeFmt, defaultImage };
