@@ -1,11 +1,11 @@
-# OTP: WhatsApp first, SMS backup (apitxt.com)
+# OTP: WhatsApp + SMS (apitxt.com)
 
-Every OTP goes on **WhatsApp first**. SMS (apitxt's default **sendOTP** API, works **without DLT**) is only the backup
-when WhatsApp is not set up or fails.
+Every OTP goes on **WhatsApp and SMS together** (SMS = apitxt's default **sendOTP** API, works **without DLT**),
+so it reaches the parent even if one of them fails.
 
-- Pickup OTP: inside the WhatsApp pickup message (status template). SMS only if that WhatsApp did not go.
-- Login OTP / parent number check: WhatsApp **otp** template (an *Authentication* template in apitxt, set in
-  Settings → WhatsApp templates). SMS if that template is empty or the send fails.
+- Pickup OTP: inside the WhatsApp pickup message (status template) + SMS.
+- Login OTP / parent number check: SMS + WhatsApp **otp** template (an *Authentication* template in apitxt, set in
+  Settings → WhatsApp templates) when it is set.
 
 | Where | Who gets the OTP | What it does |
 |---|---|---|

@@ -85,7 +85,7 @@ test('no photo -> plain arrival template; exit -> status template', async () => 
   await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
   await notify.flush();
   assert.equal(wa()[0].template_name, 'school');
-  assert.equal(wa()[0].header_image_url, undefined);
+  assert.equal(wa()[0].header_image_url, 'https://gate.example.test/api/public/wa-header.png', 'no photo -> default header image');
   await guard.post('/api/gate/exit').send({ studentId: s.id }).expect(200);
   await notify.flush();
   const c = wa()[1];
@@ -252,27 +252,29 @@ const Pickup = require('../src/models/Pickup');
 const User = require('../src/models/User');
 const sendOtp = () => fake.calls.filter((c) => c.path.startsWith('/api/sendOTP'));
 
-test('pickup OTP goes inside the WhatsApp message (no SMS); WhatsApp fails -> SMS OTP backup', async () => {
+test('pickup OTP goes in the WhatsApp message AND by SMS; WhatsApp fails -> SMS still goes', async () => {
   const admin = await as('admin');
   const guard = await as('guard');
   const s = await add(admin);
   await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
   const r = (await guard.post('/api/pickups').send({ studentId: s.id, pickerName: 'Rakesh', relation: 'Uncle', photo: JPEG }).expect(201)).body.pickup;
-  assert.equal(sendOtp().length, 0, 'no SMS when WhatsApp went');
-  assert.equal((await Pickup.findById(r.id)).otpSms.status, 'whatsapp');
-  assert.equal(r.otpSms.status, 'whatsapp');
+  assert.equal(sendOtp().length, 1, 'OTP SMS too');
+  assert.equal((await Pickup.findById(r.id)).otpSms.status, 'sent');
+  await notify.flush();
+  assert.equal((await Message.findOne({ kind: 'pickup_request' })).status, 'sent');
 
   // a new pickup where WhatsApp fails (no balance) -> OTP by SMS
   await Pickup.deleteMany({});
   fake.reply = { status: 301, message: 'Insufficient balance' };
   const r2 = (await guard.post('/api/pickups').send({ studentId: s.id, pickerName: 'Rakesh', relation: 'Uncle', photo: JPEG }).expect(201)).body.pickup;
-  assert.equal(sendOtp().length, 1);
+  assert.equal(sendOtp().length, 2);
   assert.equal((await Pickup.findById(r2.id)).otpSms.status, 'sent');
+  await notify.flush();
   const m = await Message.findOne({ kind: 'pickup_request' }).sort({ createdAt: -1 });
   assert.equal(m.provider, 'manual');
 });
 
-test('login OTP: WhatsApp OTP template (code in body + copy button); not set -> SMS', async () => {
+test('login OTP: WhatsApp OTP template (code in body + copy button) AND SMS; template not set -> SMS', async () => {
   await User.updateOne({ username: 'principal' }, { mobile: '9123456780' });
   await Setting.updateOne({ _id: 'main' }, { $set: { 'waTemplates.otp': { name: 'school_otp', lang: 'en' } } });
   const r = (await (await as()).post('/api/auth/otp/request').send({ username: 'principal' }).expect(200)).body;
@@ -281,8 +283,9 @@ test('login OTP: WhatsApp OTP template (code in body + copy button); not set -> 
   assert.equal(c.mobiles, '919123456780');
   assert.match(c.body_params[0], /^\d{6}$/);
   assert.deepEqual(c.url_buttons, [c.body_params[0]]);
-  assert.equal(sendOtp().length, 0);
-  assert.equal(r.channel, 'whatsapp');
+  assert.equal(c.header_image_url, undefined, 'no header image on the OTP template');
+  assert.equal(sendOtp().length, 1);
+  assert.equal(r.channel, 'whatsapp+sms');
   const m = await Message.findOne({ kind: 'otp' });
   assert.equal(m.status, 'sent');
   assert.equal(m.text.includes(c.body_params[0]), false, 'OTP never stored in the message log');
@@ -312,4 +315,30 @@ test('staff alerts go on WhatsApp (status template) to admin/principal mobiles; 
   assert.match(calls[0].body_params[2], /^ALERT: /);
   const msgs = await Message.find({ kind: 'staff_alert' });
   assert.deepEqual(msgs.map((m) => m.status).sort(), ['sent', 'skipped']);
+});
+
+test('templates with an IMAGE header: default image when the child has no photo; refused photo -> default image', async () => {
+  const admin = await as('admin');
+  const guard = await as('guard');
+  const s = await add(admin, { photo: undefined });
+  await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
+  await guard.post('/api/gate/exit').send({ studentId: s.id }).expect(200);
+  await notify.flush();
+  const exit = wa().find((c) => c.template_name === 'school_status');
+  assert.equal(exit.header_image_url, 'https://gate.example.test/api/public/wa-header.png');
+  const img = await (await as()).get('/api/public/wa-header.png').expect(200);
+  assert.match(img.headers['content-type'], /image\/png/);
+
+  // the child photo link is refused by Meta -> same message again with the default image
+  fake.calls = [];
+  const s2 = await add(admin, { name: 'Diya', guardianPhone: '9123456781' });
+  fake.reply = (b) => (b.header_image_url.includes('/m/students/')
+    ? { status: 400, message: 'failed', details: [{ status: 'Failed', error: '100: (#100) Param template.components.parameters.image.link is not a valid URI.' }] }
+    : null);
+  await guard.post('/api/gate/scan').send({ code: s2.qr }).expect(200);
+  await notify.flush();
+  const calls = wa();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].header_image_url, 'https://gate.example.test/api/public/wa-header.png');
+  assert.equal((await Message.findOne({ kind: 'arrival', to: '9123456781' })).status, 'sent');
 });

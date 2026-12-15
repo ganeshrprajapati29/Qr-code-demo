@@ -80,6 +80,12 @@ router.post('/pickup/:token/decision', async (req, res) => {
 });
 
 // GET /api/public/m/:kind/:exp/:sig/:file  -> photo for WhatsApp (signed, expires)
+// default header image for WhatsApp templates with an IMAGE header (when the child has no photo)
+router.get('/wa-header.png', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=86400');
+  res.sendFile(require('path').join(__dirname, '..', 'assets', 'wa-header.png'));
+});
+
 router.get('/m/:kind/:exp/:sig/:file', async (req, res) => {
   const { verify } = require('../services/mediaLink');
   const { kind, exp, sig, file } = req.params;

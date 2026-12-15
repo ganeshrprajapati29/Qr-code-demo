@@ -545,6 +545,5 @@ export default {
   "जो मैसेज WhatsApp API से नहीं जा सके (टेम्पलेट मंज़ूर नहीं / बैलेंस खत्म), वे यहाँ आते हैं। “WhatsApp खोलें” दबाएँ — मैसेज लिखा मिलेगा, बस भेजें। पिकअप वाले मैसेज सबसे ऊपर हैं।": "Messages the WhatsApp API could not send (template not approved / no balance) come here. Tap “Open WhatsApp” — the message is already written, just send. Pickup messages are on top.",
   "WhatsApp मैसेज अपने आप नहीं गया": "WhatsApp message did not go automatically",
   "फोटो-लिंक और OTP माँ-बाप को WhatsApp पर भेजे गए": "Photo link and OTP sent to the parents on WhatsApp",
-  "WhatsApp नहीं गया — OTP माँ-बाप के मोबाइल पर SMS से भेजा गया": "WhatsApp did not go — OTP sent to the parent’s mobile by SMS",
   "ये मैसेज WhatsApp API से नहीं जा सके — खोलकर एक-एक भेजें": "These could not go by the WhatsApp API — open and send one by one",
 };

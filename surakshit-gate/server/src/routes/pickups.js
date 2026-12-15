@@ -5,7 +5,6 @@ const config = require('../config');
 const Student = require('../models/Student');
 const Attendance = require('../models/Attendance');
 const Pickup = require('../models/Pickup');
-const Message = require('../models/Message');
 const { raise } = require('../services/alerts');
 const Setting = require('../models/Setting');
 const HttpError = require('../utils/httpError');
@@ -61,13 +60,9 @@ async function issueOtp(p, student, settings) {
     data: { name: student.name, picker: p.pickerName, relation: p.relation, link: `${config.publicUrl}/p/${token}`, otp, ttl: settings.otpTtlMin },
   });
   p.message = msg._id;
-  // the OTP is inside the WhatsApp message; only if WhatsApp did not go, it goes by SMS (apitxt sendOTP) as a backup
+  // the OTP is inside the WhatsApp message AND goes by SMS (apitxt sendOTP) too, so it reaches the parent either way
   p.otpSms = { status: 'none' };
-  await notify.jobs.get(msg);
-  const sent = await Message.findById(msg._id).select('provider status').lean();
-  if (sent?.provider === 'apitxt' && ['sent', 'delivered', 'read'].includes(sent.status)) {
-    p.otpSms = { status: 'whatsapp', at: new Date() };
-  } else if (sms.enabled()) {
+  if (sms.enabled()) {
     try {
       const r = await sms.sendOtp(student.guardianPhone, otp);
       p.otpSms = r.skipped ? { status: 'skipped', error: 'test mode', at: new Date() } : { status: 'sent', requestId: r.requestId, at: new Date() };

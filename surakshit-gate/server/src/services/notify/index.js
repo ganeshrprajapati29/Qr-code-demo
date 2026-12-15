@@ -74,7 +74,7 @@ async function notify({ student, kind, data, pickup = null, to }) {
   const lang = student?.guardianLang === 'en' ? 'en' : 'hi';
   const { text, vars } = texts[kind]({ school: s.schoolName, ...data }, lang);
   const wa = apitxtwa.enabled() && config.messages.provider !== 'demo'
-    ? apitxtwa.build(kind, { student, data, school: s.schoolName, lang, tpl: waTemplates(s), photoUrl: kind === 'arrival' && student?.photo ? signedPhotoUrl('students', student.photo) : null })
+    ? apitxtwa.build(kind, { student, data, school: s.schoolName, lang, tpl: waTemplates(s), photoUrl: student?.photo && /\.(jpe?g|png)$/i.test(student.photo) ? signedPhotoUrl('students', student.photo) : null })
     : null;
   const way = route(student, wa);
   const msg = await Message.create({ to: to || student.guardianPhone, student: student?._id, pickup, kind, text, lang, vars, provider: way, channels: [way], status: way === 'manual' ? 'pending' : 'queued' });

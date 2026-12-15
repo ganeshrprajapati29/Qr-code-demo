@@ -42,22 +42,42 @@ function build(kind, { student, data, school, lang, tpl, photoUrl, at = new Date
     // in order of preference; later ones are used if an earlier template is not found / not approved
     const list = [];
     if (photoUrl && pick('arrivalPhoto')) list.push({ ...pick('arrivalPhoto'), params: [parent, child, data.time, school], imageUrl: photoUrl });
-    if (pick('arrival')) list.push({ ...pick('arrival'), params: [parent, child, data.time, school] });
-    if (pick('status')) list.push({ ...pick('status'), params: [parent, child, 'Arrived at school / स्कूल पहुँच गए', dateFmt.format(at), data.time, school] });
+    if (pick('arrival')) list.push({ ...pick('arrival'), params: [parent, child, data.time, school], imageUrl: photoUrl || null });
+    if (pick('status')) list.push({ ...pick('status'), params: [parent, child, 'Arrived at school / स्कूल पहुँच गए', dateFmt.format(at), data.time, school], imageUrl: photoUrl || null });
     return list.length ? { ...list[0], fallbacks: list.slice(1) } : null;
   }
   if (kind === 'pickup_done') {
     const t = pick('pickupDone');
-    if (t) return { ...t, params: [parent, child, data.picker, dateFmt.format(at), data.time, school] };
+    if (t) return { ...t, params: [parent, child, data.picker, dateFmt.format(at), data.time, school], imageUrl: photoUrl || null };
   }
   const t = pick('status');
   if (!t) return null;
   const status = kind === 'pickup_done' ? `Handed over to ${data.picker} after OTP check` : STATUS[kind]?.(data, lang);
   if (!status) return null;
-  return { ...t, params: [parent, child, status, dateFmt.format(at), data.time || timeFmt.format(at), school] };
+  return { ...t, params: [parent, child, status, dateFmt.format(at), data.time || timeFmt.format(at), school], imageUrl: photoUrl || null };
 }
 
-async function send({ to, name, lang, params, imageUrl, urlButtons }) {
+// public HTTPS link of the default header image (templates with an IMAGE header refuse a send without one)
+const defaultImage = () => (config.publicUrl.startsWith('https://') ? `${config.publicUrl}/api/public/wa-header.png` : null);
+
+/**
+ * Every template message carries a header image: the child's photo, else the school's default image.
+ * Templates without an IMAGE header ignore it; templates with one fail without it ("image.link is not a valid URI").
+ * If the given photo link is refused, the same message is sent again with the default image.
+ */
+async function send(opts) {
+  const isOtp = Boolean(opts.urlButtons?.length);
+  const fallback = isOtp ? null : defaultImage();
+  const first = { ...opts, imageUrl: opts.imageUrl || fallback };
+  try {
+    return await sendOnce(first);
+  } catch (e) {
+    if (fallback && first.imageUrl !== fallback && /image|media|header/i.test(e.message) && !e.numberProblem) return sendOnce({ ...opts, imageUrl: fallback });
+    throw e;
+  }
+}
+
+async function sendOnce({ to, name, lang, params, imageUrl, urlButtons }) {
   if (!enabled()) throw new WaError('apitxt WhatsApp not set up (APITXT_AUTHKEY, APITXT_WA_PROJECT)');
   const mobile = String(to).replace(/\D/g, '').slice(-10);
   if (!/^[6-9]\d{9}$/.test(mobile)) throw Object.assign(new WaError('WhatsApp: invalid mobile'), { numberProblem: true });

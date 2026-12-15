@@ -17,6 +17,11 @@ Parent messages go as **Meta-approved WhatsApp templates** through apitxt
 The variable order matches the four templates the school created in apitxt (see `server/src/services/notify/apitxtwa.js`).
 Variables never contain new lines or tabs, because Meta refuses those.
 
+**Header image:** every template message carries `header_image_url` — the child's photo (JPG/PNG), else the school's
+default image (`/api/public/wa-header.png`). A template with an IMAGE header fails without one
+(`image.link is not a valid URI`); a template without an image header just ignores it. If Meta refuses the child's
+photo link, the same message is sent again with the default image.
+
 ## Setup
 
 1. In apitxt → WhatsApp → Templates, wait until each template shows **APPROVED**.
@@ -53,10 +58,9 @@ The photo link is signed and expires after 24 hours. It only works on the HTTPS 
 
 ## OTP
 
-- **Pickup OTP** is inside the WhatsApp pickup message (status template). Only if that WhatsApp fails is the OTP sent by
-  SMS (`/api/sendOTP`) as a backup. The guard's screen shows which way it went.
-- **Login OTP / parent number check** use the **otp** template (create an *Authentication* template in apitxt, wait for
-  APPROVED, type its name in Settings). If it is not set or fails, the OTP goes by SMS.
+- **Pickup OTP** is inside the WhatsApp pickup message (status template) **and** goes by SMS (`/api/sendOTP`) too.
+- **Login OTP / parent number check** go by SMS and, when the **otp** template is set (an *Authentication* template in
+  apitxt, APPROVED, name typed in Settings), on WhatsApp too.
 - The OTP itself is never stored in the message log (it shows `OTP (hidden)`).
 
 ## Staff alerts
