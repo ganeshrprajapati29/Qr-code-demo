@@ -61,7 +61,7 @@ export default function Today() {
       {manual > 0 && (
         <Link to="/whatsapp" className="banner banner-amber link-banner" data-testid="manual-banner">
           <b>💬 {t('{n} मैसेज ऑफिस से WhatsApp पर भेजने बाकी', { n: manual })}</b>
-          <span>{t('इन माँ-बाप ने Telegram नहीं जोड़ा है — खोलकर एक-एक भेजें')} →</span>
+          <span>{t('ये मैसेज WhatsApp API से नहीं जा सके — खोलकर एक-एक भेजें')} →</span>
         </Link>
       )}
       {r.leftInside.length > 0 && (

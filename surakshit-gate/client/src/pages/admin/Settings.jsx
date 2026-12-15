@@ -67,14 +67,12 @@ export default function Settings() {
             ))}
           </div>
         </div>
-        <p className="tiny muted">{t('मैसेज का तरीका:')} <b>{s.messageProvider === 'demo' ? t('डेमो (असली मैसेज नहीं जाते)') : t('Telegram (जुड़े माँ-बाप) + बाकी के लिए ऑफिस से WhatsApp')}</b> · {t('सत्र')}: {s.sessionName}</p>
+        <p className="tiny muted">{t('मैसेज का तरीका:')} <b>{s.messageProvider === 'demo' ? t('डेमो (असली मैसेज नहीं जाते)') : t('WhatsApp (apitxt) — न जाए तो ऑफिस से WhatsApp')}</b> · {t('सत्र')}: {s.sessionName}</p>
         <ErrorBox error={error} />
         <button className="btn btn-primary">{t('सेव करें')}</button>
       </form>
       <WaApitxtCard wa={s.waApitxt} onSaved={(settings) => setS(settings)} />
       <SmsCard sms={s.sms} />
-      <TwilioCard tw={s.twilio} />
-      <TelegramStatus tg={s.telegram} />
       <Holidays />
       <RunNow />
       <NewSession current={s.sessionName} />
@@ -92,6 +90,7 @@ const WA_TEMPLATES = [
   ['arrival', 'आना (बिना फोटो)', 'Hello {{1}}, Your child {{2}} … at {{3}}. School: {{4}}'], // i18n-keys
   ['status', 'स्टेटस (निकलना, नहीं आया, पिकअप माँग + OTP, अलर्ट)', 'Hello {{1}} … {{2}}. Status: {{3}} Date: {{4}} Time: {{5}} School: {{6}}'], // i18n-keys
   ['pickupDone', 'पिकअप पूरा', 'Hello {{1}}, Pickup verification successful. Student: {{2}} … person: {{3}} Date: {{4}} Time: {{5}} School: {{6}}'], // i18n-keys
+  ['otp', 'OTP (लॉगिन, नंबर जाँच) — Authentication टेम्पलेट', '{{1}} is your verification code. + Copy code'], // i18n-keys
 ];
 
 function WaApitxtCard({ wa, onSaved }) {
@@ -142,7 +141,7 @@ function WaApitxtCard({ wa, onSaved }) {
       {!wa.enabled ? <p className="tiny muted">{t('सर्वर पर APITXT_AUTHKEY और APITXT_WA_PROJECT (PROJ_…) डालें।')}</p> : (
         <form className="form" onSubmit={save}>
           <p className="tiny muted">{t('प्रोजेक्ट')}: <span className="mono">{wa.project}</span> · {t('भेजे गए')}: {wa.sent}{wa.testTo && <> · <b className="c-red">{t('टेस्ट मोड: सारे मैसेज {to} पर', { to: wa.testTo })}</b></>}</p>
-          <p className="tiny muted">{t('apitxt → WhatsApp → Templates में जो नाम है वही लिखें (Meta से APPROVED होना ज़रूरी)। जब तक मंज़ूर नहीं, मैसेज Telegram / ऑफिस की WhatsApp कतार में जाते हैं — कोई मैसेज छूटता नहीं।')}</p>
+          <p className="tiny muted">{t('apitxt → WhatsApp → Templates में जो नाम है वही लिखें (Meta से APPROVED होना ज़रूरी)। जब तक मंज़ूर नहीं, मैसेज ऑफिस की WhatsApp कतार में जाते हैं — कोई मैसेज छूटता नहीं। स्टाफ अलर्ट “स्टेटस” टेम्पलेट से एडमिन/प्रिंसिपल के मोबाइल पर जाते हैं (लॉगिन पेज में मोबाइल डालें)।')}</p>
           {!wa.photos && <p className="tiny c-red">{t('फोटो सिर्फ HTTPS लिंक पर जाती है — अभी सिर्फ टेक्स्ट जाएगा।')}</p>}
           {wa.lastError && <p className="alert alert-red tiny">{t('आख़िरी दिक्कत:')} {wa.lastError}</p>}
           {WA_TEMPLATES.map(([k, label, body, photo]) => (
@@ -151,7 +150,7 @@ function WaApitxtCard({ wa, onSaved }) {
               <span className="tiny muted mono">{body}{photo && ' + 📷'}</span>
               {checked?.[k] && (checked[k].ok
                 ? <span className="tiny c-green" data-testid={`wa-ok-${k}`}>✅ {t('मंज़ूर — WhatsApp जाएगा')}</span>
-                : <span className="tiny c-red">❌ {checked[k].reason === 'empty' ? t('नाम नहीं भरा — यह मैसेज Telegram / ऑफिस कतार में जाएगा') : checked[k].reason === 'not_found' ? t('यह नाम/भाषा apitxt में नहीं मिला या अभी मंज़ूर नहीं') : checked[k].message}</span>)}
+                : <span className="tiny c-red">❌ {checked[k].reason === 'empty' ? t('नाम नहीं भरा — यह मैसेज ऑफिस कतार में जाएगा') : checked[k].reason === 'not_found' ? t('यह नाम/भाषा apitxt में नहीं मिला या अभी मंज़ूर नहीं') : checked[k].message}</span>)}
               <div className="row gap center-v">
                 <input value={tpl[k]?.name || ''} onChange={set(k, 'name')} placeholder={t('टेम्पलेट का नाम')} aria-label={t('टेम्पलेट का नाम')} autoCapitalize="none" className="grow" />
                 <input className="lang" value={tpl[k]?.lang || ''} onChange={set(k, 'lang')} placeholder="en_US" aria-label={t('भाषा कोड')} />
@@ -206,53 +205,6 @@ function SmsCard({ sms }) {
           </form>
         </>
       ) : <p className="tiny muted">{t('सर्वर पर APITXT_AUTHKEY डालें।')}</p>}
-    </section>
-  );
-}
-
-function TwilioCard({ tw }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  if (!tw) return null;
-  async function sendTest() {
-    setBusy(true);
-    try {
-      const kids = (await get('/students')).students;
-      const withPhoto = kids.find((k) => k.photoUrl && !/\.svg/.test(k.photoUrl)) || kids[0];
-      const r = await post('/admin/twilio/test', { studentId: withPhoto?.id });
-      toast(t('टेस्ट WhatsApp भेजा: {to}{photo}', { to: r.to.replace('whatsapp:', ''), photo: r.withPhoto ? ' + 📷' : '' }));
-    } catch (e) {
-      toast(e.message, 'err');
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <section className="card mt" data-testid="twilio-card">
-      <div className="row between center-v"><b>🟢 {t('WhatsApp (Twilio)')}</b>{tw.enabled ? <span className="chip chip-green">{t('चालू')}</span> : <span className="chip chip-grey">{t('सेट नहीं')}</span>}</div>
-      {tw.enabled ? (
-        <>
-          <p className="tiny muted">{t('भेजने वाला')}: {tw.from.replace('whatsapp:', '')}{tw.testTo && <> · <b className="c-red">{t('टेस्ट मोड: सारे मैसेज {to} पर', { to: tw.testTo.replace('whatsapp:', '') })}</b></>}</p>
-          {!tw.photos && <p className="tiny c-red">{t('फोटो सिर्फ HTTPS लिंक पर जाती है — अभी सिर्फ टेक्स्ट जाएगा।')}</p>}
-          {tw.lastError && <p className="alert alert-red tiny">{t('आख़िरी दिक्कत:')} {tw.lastError}{/Trial account/i.test(tw.lastError) && <><br />{t('Twilio Trial अकाउंट पर WhatsApp सिर्फ टेम्पलेट से जाता है और टेम्पलेट Trial पर नहीं बनते — Twilio अकाउंट Upgrade करें। तब तक मैसेज ऑफिस की WhatsApp कतार में जाते हैं।')}</>}</p>}
-          <button className="btn btn-outline btn-sm" onClick={sendTest} disabled={busy}>{t('टेस्ट WhatsApp भेजें (फोटो के साथ)')}</button>
-        </>
-      ) : <p className="tiny muted">{t('सर्वर पर TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM डालें।')}</p>}
-    </section>
-  );
-}
-
-function TelegramStatus({ tg }) {
-  if (!tg) return null;
-  return (
-    <section className="card mt">
-      <div className="row between center-v"><b>✈️ {t('Telegram बॉट')}</b>
-        {tg.enabled ? <span className={`chip ${tg.lastError ? 'chip-amber' : 'chip-green'}`}>{tg.lastError ? t('दिक्कत') : t('चालू')}</span> : <span className="chip chip-grey">{t('सेट नहीं')}</span>}</div>
-      {tg.enabled ? (
-        <p className="tiny muted">@{tg.username || '…'}{tg.lastError && <span className="c-red"> · {tg.lastError}</span>}</p>
-      ) : (
-        <p className="tiny muted">{t('सर्वर पर TELEGRAM_BOT_TOKEN डालें (BotFather से) और सर्विस रीस्टार्ट करें।')}</p>
-      )}
     </section>
   );
 }

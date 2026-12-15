@@ -13,7 +13,6 @@ async function main() {
   await require('./services/migrations').backfill();
   console.log('[db] connected');
   if (config.schedulerEnabled) require('./services/scheduler').start();
-  require('./services/telegram').start();
 
   const server = createApp().listen(config.port, config.host, () => {
     console.log(`[api] Surakshit Gate on http://${config.host}:${config.port} (${config.env}, messages: ${config.messages.provider})`);

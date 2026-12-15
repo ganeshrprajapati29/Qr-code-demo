@@ -30,7 +30,7 @@ const problems = [];
   const s = await Setting.get();
   const tpl = waTemplates(s);
   console.log('\n=== Templates in use (Settings in the app, else .env) ===');
-  for (const [k, t] of Object.entries(tpl)) console.log(`${k.padEnd(13)} ${t.name ? `${t.name}${t.lang ? ` [${t.lang}]` : ''}` : '(not set -> this message goes to Telegram / office queue)'}`);
+  for (const [k, t] of Object.entries(tpl)) console.log(`${k.padEnd(13)} ${t.name ? `${t.name}${t.lang ? ` [${t.lang}]` : ''}` : '(not set -> this message goes to the office WhatsApp queue)'}`);
 
   console.log('\n=== apitxt check (invalid number, nothing is sent) ===');
   if (config.sms.key && config.apitxtWa.project) {

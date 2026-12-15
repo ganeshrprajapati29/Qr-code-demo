@@ -3,7 +3,7 @@ const HttpError = require('../utils/httpError');
 const { raise } = require('./alerts');
 const svc = require('./pickups');
 
-// Parent's YES/NO, from the secure link page or the Telegram buttons. The first answer wins.
+// Parent's YES/NO, from the secure link page. The first answer wins.
 async function parentDecision(p, decision, via = 'link') {
   if (!['yes', 'no'].includes(decision)) throw new HttpError(400, 'हाँ या नहीं चुनें');
   await svc.refresh(p);

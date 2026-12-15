@@ -19,7 +19,7 @@ before(async () => {
         const body = raw ? JSON.parse(raw) : {};
         fake.calls.push({ path: req.url, body });
         res.setHeader('content-type', 'application/json');
-        if (req.url === '/api/sendOTP') return res.end(JSON.stringify({ status: 'success', data: { request_id: 'SMS-OTP-1' } }));
+        if (req.url.startsWith('/api/sendOTP')) return res.end(JSON.stringify({ status: 'success', data: { request_id: 'SMS-OTP-1' } }));
         const r = typeof fake.reply === 'function' ? fake.reply(body) : fake.reply;
         res.end(JSON.stringify(r || { status: 200, message: 'success', request_id: `WA_${fake.calls.length}`, total_contacts: 1 }));
       });
@@ -245,4 +245,71 @@ test('made-up demo numbers (90000XXXXX) never use WhatsApp credit; real numbers 
   const d = await Message.findOne({ student: demo.id });
   assert.equal(d.status, 'skipped');
   assert.match(d.error, /Demo number/);
+});
+
+// ---- WhatsApp-only: OTP + staff alerts ----
+const Pickup = require('../src/models/Pickup');
+const User = require('../src/models/User');
+const sendOtp = () => fake.calls.filter((c) => c.path.startsWith('/api/sendOTP'));
+
+test('pickup OTP goes inside the WhatsApp message (no SMS); WhatsApp fails -> SMS OTP backup', async () => {
+  const admin = await as('admin');
+  const guard = await as('guard');
+  const s = await add(admin);
+  await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
+  const r = (await guard.post('/api/pickups').send({ studentId: s.id, pickerName: 'Rakesh', relation: 'Uncle', photo: JPEG }).expect(201)).body.pickup;
+  assert.equal(sendOtp().length, 0, 'no SMS when WhatsApp went');
+  assert.equal((await Pickup.findById(r.id)).otpSms.status, 'whatsapp');
+  assert.equal(r.otpSms.status, 'whatsapp');
+
+  // a new pickup where WhatsApp fails (no balance) -> OTP by SMS
+  await Pickup.deleteMany({});
+  fake.reply = { status: 301, message: 'Insufficient balance' };
+  const r2 = (await guard.post('/api/pickups').send({ studentId: s.id, pickerName: 'Rakesh', relation: 'Uncle', photo: JPEG }).expect(201)).body.pickup;
+  assert.equal(sendOtp().length, 1);
+  assert.equal((await Pickup.findById(r2.id)).otpSms.status, 'sent');
+  const m = await Message.findOne({ kind: 'pickup_request' }).sort({ createdAt: -1 });
+  assert.equal(m.provider, 'manual');
+});
+
+test('login OTP: WhatsApp OTP template (code in body + copy button); not set -> SMS', async () => {
+  await User.updateOne({ username: 'principal' }, { mobile: '9123456780' });
+  await Setting.updateOne({ _id: 'main' }, { $set: { 'waTemplates.otp': { name: 'school_otp', lang: 'en' } } });
+  const r = (await (await as()).post('/api/auth/otp/request').send({ username: 'principal' }).expect(200)).body;
+  const [c] = wa();
+  assert.equal(c.template_name, 'school_otp');
+  assert.equal(c.mobiles, '919123456780');
+  assert.match(c.body_params[0], /^\d{6}$/);
+  assert.deepEqual(c.url_buttons, [c.body_params[0]]);
+  assert.equal(sendOtp().length, 0);
+  assert.equal(r.channel, 'whatsapp');
+  const m = await Message.findOne({ kind: 'otp' });
+  assert.equal(m.status, 'sent');
+  assert.equal(m.text.includes(c.body_params[0]), false, 'OTP never stored in the message log');
+  await (await as()).post('/api/auth/otp/verify').send({ username: 'principal', otp: c.body_params[0] }).expect(200);
+
+  // no OTP template -> SMS
+  fake.calls = [];
+  await Setting.updateOne({ _id: 'main' }, { $set: { 'waTemplates.otp': { name: '', lang: '' } } });
+  await User.updateOne({ username: 'principal' }, { loginOtpSentAt: null });
+  await (await as()).post('/api/auth/otp/request').send({ username: 'principal' }).expect(200);
+  assert.equal(wa().length, 0);
+  assert.equal(sendOtp().length, 1);
+});
+
+test('staff alerts go on WhatsApp (status template) to admin/principal mobiles; demo numbers skipped', async () => {
+  await User.updateOne({ username: 'principal' }, { mobile: '9123456780' });
+  await User.updateOne({ username: 'admin' }, { mobile: '9000012345' }); // made-up demo number
+  const admin = await as('admin');
+  const s = await add(admin);
+  fake.calls = [];
+  await (await as('principal')).post(`/api/students/${s.id}/block-card`).expect(200);
+  await notify.flush();
+  const calls = wa().filter((c) => c.template_name === 'school_status');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].mobiles, '919123456780');
+  assert.equal(calls[0].body_params[0], 'Principal');
+  assert.match(calls[0].body_params[2], /^ALERT: /);
+  const msgs = await Message.find({ kind: 'staff_alert' });
+  assert.deepEqual(msgs.map((m) => m.status).sort(), ['sent', 'skipped']);
 });

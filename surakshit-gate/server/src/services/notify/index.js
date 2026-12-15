@@ -7,8 +7,6 @@ const texts = require('../texts');
 
 const providers = { demo: require('./demo'), whatsapp: require('./whatsapp') };
 const provider = () => providers[config.messages.provider] || providers.demo;
-const telegram = require('../telegram');
-const twilio = require('./twilio');
 const sms = require('../sms');
 const apitxtwa = require('./apitxtwa');
 const { isDemoNumber } = require('../../utils/demoNumber');
@@ -16,7 +14,7 @@ const { isDemoNumber } = require('../../utils/demoNumber');
 // template names: Settings (admin can change them) over the installer's starting values
 function waTemplates(s) {
   const out = {};
-  for (const k of ['arrivalPhoto', 'arrival', 'status', 'pickupDone']) {
+  for (const k of ['arrivalPhoto', 'arrival', 'status', 'pickupDone', 'otp']) {
     const t = s.waTemplates?.[k];
     const [name = '', lang = ''] = String(config.apitxtWa.templates[k] || '').split(':').map((x) => x.trim());
     out[k] = t?.name ? { name: t.name, lang: t.lang || '' } : { name, lang };
@@ -33,8 +31,6 @@ function route(student, waTemplate = null) {
   const mode = config.messages.provider;
   if (mode === 'demo') return 'demo';
   if (waTemplate) return 'apitxt'; // WhatsApp template via apitxt (text + photo)
-  if (twilio.enabled()) return 'twilio'; // WhatsApp via Twilio (text + photo)
-  if (telegram.enabled() && student?.telegramChats?.length) return 'telegram';
   if (mode === 'whatsapp' || (mode === 'auto' && waApiReady())) return 'whatsapp';
   return 'manual'; // office sends it by hand on WhatsApp (no API)
 }
@@ -73,7 +69,7 @@ async function updateStatus(msgOrId, status, { error = '', numberProblem = false
 }
 
 // Creates the message record and sends it in the background (gate screen never waits on the network).
-async function notify({ student, kind, data, pickup = null, to, photoPath, photo }) {
+async function notify({ student, kind, data, pickup = null, to }) {
   const s = await Setting.get();
   const lang = student?.guardianLang === 'en' ? 'en' : 'hi';
   const { text, vars } = texts[kind]({ school: s.schoolName, ...data }, lang);
@@ -94,17 +90,11 @@ async function notify({ student, kind, data, pickup = null, to, photoPath, photo
   const p = way === 'demo' ? providers.demo : providers.whatsapp;
   const job = (async () => {
     if (way === 'apitxt') {
-      // test mode: only the test number gets WhatsApp (no messages to the demo's fake parents)
-      if (isDemoNumber(msg.to)) {
+      // test mode (only test numbers) / made-up demo numbers: nothing is sent, no credit used
+      const why = blockReason(msg.to);
+      if (why) {
         msg.status = 'skipped';
-        msg.error = 'Demo number (made-up), WhatsApp not sent — put the real parent number';
-        await msg.save();
-        return;
-      }
-      const test = config.apitxtWa.testTo;
-      if (test && !test.split(',').includes(String(msg.to).slice(-10))) {
-        msg.status = 'skipped';
-        msg.error = `WhatsApp test mode: only ${test} receive messages`;
+        msg.error = why;
         await msg.save();
         return;
       }
@@ -127,65 +117,13 @@ async function notify({ student, kind, data, pickup = null, to, photoPath, photo
         await msg.save();
         await updateStatus(msg, 'sent');
       } catch (e) {
+        // (pickup: the OTP SMS backup is sent by the pickup route, which waits for this job)
         if (e.numberProblem) return void (await updateStatus(msg, 'failed', { error: e.message, numberProblem: true }));
-        // template not approved yet / no balance / network: Telegram if the parent joined, else the office queue
+        // template not approved yet / no balance / network: the office WhatsApp queue (never lost)
         msg.error = String(e.message).slice(0, 200);
-        if (telegram.enabled() && student?.telegramChats?.length) {
-          try {
-            await telegram.sendToParents(student, msg, { photoPath });
-            msg.provider = 'telegram';
-            msg.channels = ['apitxt-failed', 'telegram'];
-            await msg.save();
-            return void (await updateStatus(msg, 'delivered'));
-          } catch { /* fall through to the office */ }
-        }
         msg.provider = 'manual';
         msg.channels = ['apitxt-failed', 'manual'];
         msg.status = 'pending';
-        await msg.save();
-      }
-      return;
-    }
-    if (way === 'twilio') {
-      // test mode: only the child whose parent number IS the test number gets messages (no spam to the tester)
-      const test = config.twilio.testTo;
-      if (test && test.replace(/\D/g, '').slice(-10) !== msg.to) {
-        msg.status = 'skipped';
-        msg.error = `Twilio test mode: only ${test.replace('whatsapp:', '')} receives messages`;
-        await msg.save();
-        return;
-      }
-      // arrival / exit: the child's photo; pickup: the photo of the person who came (one image per WhatsApp message)
-      const mediaUrl = photo ? signedPhotoUrl(photo.kind, photo.name) : ['arrival', 'exit'].includes(kind) && student?.photo ? signedPhotoUrl('students', student.photo) : null;
-      const cb = config.publicUrl.startsWith('https://') ? `${config.publicUrl}/api/webhooks/twilio` : undefined;
-      try {
-        const r = await twilio.sendWhatsApp({ to: twilio.waAddress(msg.to), body: msg.text, mediaUrl, statusCallback: cb });
-        msg.providerId = r.sid;
-        msg.sentTo = r.to;
-        msg.mediaUrl = mediaUrl ? mediaUrl.split('?')[0] : '';
-        await updateStatus(msg, 'sent');
-      } catch (e) {
-        if (e.numberProblem) return void (await updateStatus(msg, 'failed', { error: e.message, numberProblem: true }));
-        // Twilio down / not allowed: hand it to the office WhatsApp queue so it is never lost
-        twilio.state.lastError = String(e.message).slice(0, 200);
-        msg.provider = 'manual';
-        msg.channels = ['twilio-failed', 'manual'];
-        msg.status = 'pending';
-        msg.error = String(e.message).slice(0, 200);
-        await msg.save();
-      }
-      return;
-    }
-    if (way === 'telegram') {
-      try {
-        await telegram.sendToParents(student, msg, { photoPath });
-        await updateStatus(msg, 'delivered'); // Telegram accepted it for the parent's chat
-      } catch (e) {
-        // Telegram failed (bot blocked, network): never lose the message, hand it to the office queue
-        msg.provider = 'manual';
-        msg.channels = ['telegram-failed', 'manual'];
-        msg.status = 'pending';
-        msg.error = `Telegram: ${String(e.message).slice(0, 200)}`;
         await msg.save();
       }
       return;
@@ -202,10 +140,59 @@ async function notify({ student, kind, data, pickup = null, to, photoPath, photo
     }
   })();
   notify.pending.add(job);
+  notify.jobs.set(msg, job.catch(() => {}));
   job.finally(() => notify.pending.delete(job));
   return msg;
 }
 notify.pending = new Set();
+// msg -> its send job (the pickup route waits for it to know if the OTP reached WhatsApp)
+notify.jobs = new WeakMap();
+
+// test mode / made-up demo number: why this number must not get a WhatsApp ('' = it may)
+function blockReason(to) {
+  if (isDemoNumber(to)) return 'Demo number (made-up), WhatsApp not sent — put the real number';
+  const test = config.apitxtWa.testTo;
+  if (test && !test.split(',').includes(String(to).slice(-10))) return `WhatsApp test mode: only ${test} receive messages`;
+  return '';
+}
+
+/**
+ * School alerts for the principal / admin on WhatsApp (status template), to the mobile set in Logins.
+ * subject = child "Name (Class)" or a short title. Returns how many were sent.
+ */
+async function notifyStaff({ text, textEn, subject = 'School gate alert', roles = ['admin', 'principal'] }) {
+  if (config.messages.provider === 'demo' || !apitxtwa.enabled()) return 0;
+  const s = await Setting.get();
+  const tpl = waTemplates(s).status;
+  if (!tpl.name) return 0;
+  const User = require('../../models/User');
+  const staff = await User.find({ role: { $in: roles }, active: true, mobile: { $nin: ['', null] } }).select('name mobile');
+  const now = new Date();
+  let n = 0;
+  const seen = new Set();
+  for (const u of staff) {
+    if (seen.has(u.mobile)) continue; // one message per phone
+    seen.add(u.mobile);
+    const msg = await Message.create({ to: u.mobile, kind: 'staff_alert', text: `⚠ ${text}`, lang: 'hi', provider: 'apitxt', channels: [`whatsapp:${tpl.name}`], status: 'queued' });
+    const why = blockReason(u.mobile);
+    if (why) { msg.status = 'skipped'; msg.error = why; await msg.save(); continue; }
+    const status = textEn && textEn !== text ? `${textEn} | ${text}` : text;
+    try {
+      const r = await apitxtwa.send({ to: u.mobile, name: tpl.name, lang: tpl.lang, params: [u.name, subject, `ALERT: ${status}`, apitxtwa.dateFmt.format(now), apitxtwa.timeFmt.format(now), s.schoolName] });
+      msg.providerId = r.requestId;
+      msg.sentTo = `91${u.mobile}`;
+      await msg.save();
+      await updateStatus(msg, 'sent');
+      n++;
+    } catch (e) {
+      msg.status = 'failed';
+      msg.error = String(e.message).slice(0, 200);
+      msg.failedAt = new Date();
+      await msg.save();
+    }
+  }
+  return n;
+}
 notify.flush = () => Promise.all([...notify.pending]);
 
 function shapeMessage(m) {
@@ -213,4 +200,4 @@ function shapeMessage(m) {
   return { id: String(m._id), kind: m.kind, status: m.status, via: m.provider, error: m.error, sentAt: m.sentAt, deliveredAt: m.deliveredAt, readAt: m.readAt, createdAt: m.createdAt };
 }
 
-module.exports = { notify, updateStatus, shapeMessage, provider, route, waLink, waTemplates };
+module.exports = { notify, notifyStaff, blockReason, updateStatus, shapeMessage, provider, route, waLink, waTemplates };

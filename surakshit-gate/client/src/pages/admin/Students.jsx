@@ -6,7 +6,7 @@ import Camera from '../../ui/Camera.jsx';
 import { Photo, Spinner, Empty, ErrorBox } from '../../ui/bits.jsx';
 import { useToast } from '../../ui/Toast.jsx';
 import { fileToDataUrl } from '../../lib/image.js';
-import { CardPanel, PhoneVerifyPanel, TelegramPanel, LeavePanel } from '../../ui/StudentPanels.jsx';
+import { CardPanel, PhoneVerifyPanel, LeavePanel } from '../../ui/StudentPanels.jsx';
 import { t } from '../../i18n.jsx';
 
 export default function Students() {
@@ -62,7 +62,6 @@ export default function Students() {
                 </div>
                 {s.phoneStatus === 'failed' && <span className="chip chip-red" title={s.phoneStatusNote}>{t('नंबर ⚠')}</span>}
                 {s.cardBlocked && <span className="chip chip-red">{t('कार्ड बंद')}</span>}
-                {s.telegramLinked > 0 && <span className="chip chip-blue" title="Telegram">✈️</span>}
                 {!s.photoUrl && <span className="chip chip-amber">{t('फोटो नहीं')}</span>}
                 <i className="muted" aria-hidden="true">›</i>
               </button>
@@ -151,7 +150,6 @@ function StudentForm({ student, onClose, onSaved }) {
             <>
               <CardPanel student={full} onChange={setFull} />
               <PhoneVerifyPanel student={full} onChange={setFull} />
-              <TelegramPanel student={full} />
               <LeavePanel student={full} />
               <button type="button" className="btn btn-ghost-red btn-sm" onClick={remove}>{t('सूची से हटाएँ')}</button>
             </>

@@ -1,7 +1,7 @@
 const Student = require('../models/Student');
 const User = require('../models/User');
 
-// Card IDs and Telegram link codes for records created before these features existed.
+// Card IDs and link codes for records created before these features existed.
 // Native driver queries: internal filters, no user input.
 async function backfill() {
   const { newCardNo, newLinkCode } = require('./cards');

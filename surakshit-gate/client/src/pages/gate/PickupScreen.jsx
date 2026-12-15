@@ -139,11 +139,13 @@ export default function PickupScreen() {
         </div>
       )}
       {m?.via === 'manual' && m.status === 'pending' && showOtp && (
-        <div className="banner banner-amber" data-testid="manual-notice"><b>💬 {t('माँ-बाप Telegram पर नहीं जुड़े')}</b><span>{t('ऑफिस (प्रिंसिपल/एडमिन) WhatsApp से फोटो-लिंक और OTP भेजेगा। ऑफिस को बताएँ।')}</span>
+        <div className="banner banner-amber" data-testid="manual-notice"><b>💬 {t('WhatsApp मैसेज अपने आप नहीं गया')}</b><span>{t('ऑफिस (प्रिंसिपल/एडमिन) WhatsApp से फोटो-लिंक और OTP भेजेगा। ऑफिस को बताएँ।')}</span>
           {p.officePhone && <a className="btn btn-outline btn-sm mt" href={`tel:${p.officePhone}`}>📞 {t('ऑफिस को फोन करें')}</a>}</div>
       )}
-      {p.otpSms && showOtp && (p.otpSms.status === 'sent'
-        ? <p className="tiny c-green" data-testid="otp-sms">📩 {t('OTP माँ-बाप के मोबाइल पर SMS से भी भेजा गया')}</p>
+      {p.otpSms && showOtp && (p.otpSms.status === 'whatsapp'
+        ? <p className="tiny c-green" data-testid="otp-sms">🟢 {t('फोटो-लिंक और OTP माँ-बाप को WhatsApp पर भेजे गए')}</p>
+        : p.otpSms.status === 'sent'
+        ? <p className="tiny c-green" data-testid="otp-sms">📩 {t('WhatsApp नहीं गया — OTP माँ-बाप के मोबाइल पर SMS से भेजा गया')}</p>
         : p.otpSms.status === 'failed' && <div className="banner banner-amber" data-testid="otp-sms"><b>📩 {t('OTP का SMS नहीं जा सका')}</b><span>{t('ऑफिस से माँ-बाप को फोन करवाएँ या “नया OTP भेजें” दबाएँ।')}</span></div>)}
       {m?.status === 'failed' && showOtp && (
         <div className="banner banner-red"><b>{t('मैसेज माँ-बाप तक नहीं पहुँचा')}</b><span>{t('नंबर गलत या बंद हो सकता है। ऑफिस से संपर्क करें।')}</span></div>

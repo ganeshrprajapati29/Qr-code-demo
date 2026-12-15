@@ -45,6 +45,7 @@ const settingSchema = new mongoose.Schema(
       arrival: { name: { type: String, default: '' }, lang: { type: String, default: '' } },
       status: { name: { type: String, default: '' }, lang: { type: String, default: '' } },
       pickupDone: { name: { type: String, default: '' }, lang: { type: String, default: '' } },
+      otp: { name: { type: String, default: '' }, lang: { type: String, default: '' } },
     },
   },
   { timestamps: true }

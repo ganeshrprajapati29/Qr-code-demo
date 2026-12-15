@@ -16,7 +16,7 @@ const studentSchema = new mongoose.Schema(
     cardBlocked: { type: Boolean, default: false }, // admin blocked the card; no working card until a new one is made
     cardBlockedAt: { type: Date, default: null },
     cardBlockedBy: { type: String, default: '' },
-    // Telegram: parents open t.me/<bot>?start=p_<tgLinkCode> to receive messages
+    // (old Telegram fields kept so existing records stay readable; not used any more)
     tgLinkCode: { type: String, default: '' },
     telegramChats: [{ chatId: String, name: String, linkedAt: Date, _id: false }],
     cardIssuedAt: { type: Date, default: Date.now },

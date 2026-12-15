@@ -2,7 +2,7 @@
 const bcrypt = require('bcryptjs');
 const HttpError = require('../utils/httpError');
 const { randomDigits } = require('../utils/crypto');
-const sms = require('./sms');
+const { sendOtpCode, otpReady } = require('./otpSend');
 
 const TTL_MIN = 5;
 const MAX_TRIES = 5;
@@ -10,22 +10,24 @@ const RESEND_SEC = 45;
 
 // fields: { hash, exp, tries, sentAt } property names on the document
 async function issue(doc, f, mobile, len = 6) {
-  if (!sms.enabled()) throw new HttpError(503, 'SMS OTP सेवा सेट नहीं है');
+  if (!(await otpReady())) throw new HttpError(503, 'OTP सेवा सेट नहीं है');
   if (f.sentAt && doc[f.sentAt] && Date.now() - doc[f.sentAt] < RESEND_SEC * 1000) throw new HttpError(429, 'थोड़ी देर बाद नया OTP माँगें', { reason: 'OTP_WAIT' });
   const otp = randomDigits(len);
+  let channel = 'sms';
   try {
-    const r = await sms.sendOtp(mobile, otp);
+    const r = await sendOtpCode(mobile, otp);
     if (r.skipped) throw new HttpError(400, 'टेस्ट मोड: OTP सिर्फ टेस्ट नंबर पर जाता है', { reason: 'SMS_TEST_MODE' });
+    channel = r.channel;
   } catch (e) {
     if (e instanceof HttpError) throw e;
-    throw new HttpError(502, e.numberProblem ? 'यह मोबाइल नंबर सही नहीं है' : 'SMS नहीं जा सका, दोबारा कोशिश करें', { reason: 'SMS_FAILED' });
+    throw new HttpError(502, e.numberProblem ? 'यह मोबाइल नंबर सही नहीं है' : 'OTP नहीं जा सका, दोबारा कोशिश करें', { reason: 'OTP_FAILED' });
   }
   doc[f.hash] = await bcrypt.hash(otp, 8);
   doc[f.exp] = new Date(Date.now() + TTL_MIN * 60000);
   doc[f.tries] = 0;
   if (f.sentAt) doc[f.sentAt] = new Date();
   await doc.save();
-  return { ttlMin: TTL_MIN };
+  return { ttlMin: TTL_MIN, channel };
 }
 
 async function check(doc, f, otp) {

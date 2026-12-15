@@ -20,8 +20,6 @@ const userSchema = new mongoose.Schema(
     loginOtpSentAt: { type: Date, default: null },
     pwResetUntil: { type: Date, default: null },
     tgLinkCode: { type: String, default: '' },
-    telegramChatId: { type: String, default: '' },
-    telegramName: { type: String, default: '' },
   },
   { timestamps: true }
 );

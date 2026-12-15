@@ -79,7 +79,7 @@ router.post('/pickup/:token/decision', async (req, res) => {
   res.json({ ok: true, status: updated.status, decision: updated.decision });
 });
 
-// GET /api/public/m/:kind/:exp/:sig/:file  -> photo for Twilio (signed, expires)
+// GET /api/public/m/:kind/:exp/:sig/:file  -> photo for WhatsApp (signed, expires)
 router.get('/m/:kind/:exp/:sig/:file', async (req, res) => {
   const { verify } = require('../services/mediaLink');
   const { kind, exp, sig, file } = req.params;

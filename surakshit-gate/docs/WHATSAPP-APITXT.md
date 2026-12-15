@@ -11,6 +11,8 @@ Parent messages go as **Meta-approved WhatsApp templates** through apitxt
 | Child arrived (no photo) | **arrival** | `{{1}}` parent, `{{2}}` child, `{{3}}` time, `{{4}}` school |
 | Left with parent, not arrived by 9:00, pickup request (YES/NO link + OTP), wrong-OTP alert | **status** | `{{1}}` parent, `{{2}}` child, `{{3}}` status text, `{{4}}` date, `{{5}}` time, `{{6}}` school |
 | Pickup done (OTP correct) | **pickupDone** | `{{1}}` parent, `{{2}}` child, `{{3}}` person who took the child, `{{4}}` date, `{{5}}` time, `{{6}}` school |
+| Staff alert (blocked card scanned, left inside, pickup refused, wrong OTP, no reply) to admin/principal | **status** | `{{1}}` staff name, `{{2}}` child (class), `{{3}}` `ALERT: …`, `{{4}}` date, `{{5}}` time, `{{6}}` school |
+| OTP: staff login / forgot password, parent number check | **otp** — AUTHENTICATION template | `{{1}}` the OTP (also sent as the copy-code button value) |
 
 The variable order matches the four templates the school created in apitxt (see `server/src/services/notify/apitxtwa.js`).
 Variables never contain new lines or tabs, because Meta refuses those.
@@ -34,6 +36,7 @@ APITXT_WA_TPL_ARRIVAL_PHOTO=school_persent_:en
 APITXT_WA_TPL_ARRIVAL=school:en_US
 APITXT_WA_TPL_STATUS=
 APITXT_WA_TPL_PICKUP_DONE=
+APITXT_WA_TPL_OTP=                      # AUTHENTICATION template, e.g. school_otp:en
 ```
 
 The test number must NOT be the WhatsApp Business number itself: Meta refuses that with `(#100) Invalid parameter`.
@@ -41,9 +44,22 @@ The test number must NOT be the WhatsApp Business number itself: Meta refuses th
 ## When a send fails
 
 - **Template not approved / not found (203), no balance (301), plan inactive (204/403), network:** the message goes to
-  Telegram if the parent has joined, otherwise to the office queue (**More → WhatsApp (to send from office)**).
+  the office queue (**More → WhatsApp (to send from office)**).
   No message is lost. Settings shows the last error.
 - **Wrong number (202):** the message is marked failed, the child's number is flagged and the office gets an alert.
 - **Same message within 15 s (311):** treated as already sent.
 
 The photo link is signed and expires after 24 hours. It only works on the HTTPS address, because WhatsApp downloads the photo from there.
+
+## OTP
+
+- **Pickup OTP** is inside the WhatsApp pickup message (status template). Only if that WhatsApp fails is the OTP sent by
+  SMS (`/api/sendOTP`) as a backup. The guard's screen shows which way it went.
+- **Login OTP / parent number check** use the **otp** template (create an *Authentication* template in apitxt, wait for
+  APPROVED, type its name in Settings). If it is not set or fails, the OTP goes by SMS.
+- The OTP itself is never stored in the message log (it shows `OTP (hidden)`).
+
+## Staff alerts
+
+Admin and principal get alerts on WhatsApp through the **status** template. Add their 10-digit mobile on the
+**Logins** page. Made-up demo numbers (`90000xxxxx`) and numbers outside test mode are skipped.

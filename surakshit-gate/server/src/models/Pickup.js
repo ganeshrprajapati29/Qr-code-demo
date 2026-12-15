@@ -36,9 +36,9 @@ const pickupSchema = new mongoose.Schema(
     completedAt: { type: Date, default: null },
     noResponseAlertedAt: { type: Date, default: null },
     message: { type: mongoose.Schema.Types.ObjectId, ref: 'Message', default: null },
-    // OTP by SMS (apitxt sendOTP) straight to the parent's phone
+    // how the OTP reached the parent: 'whatsapp' (inside the WhatsApp pickup message) or SMS backup (sent/failed/skipped)
     otpSms: {
-      status: { type: String, enum: ['none', 'sent', 'failed', 'skipped'], default: 'none' },
+      status: { type: String, enum: ['none', 'whatsapp', 'sent', 'failed', 'skipped'], default: 'none' },
       requestId: String,
       error: String,
       at: Date,

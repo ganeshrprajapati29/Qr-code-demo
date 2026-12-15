@@ -52,14 +52,18 @@ const T = {
   ],
 };
 
-// Alerts that also go to the principal/admin on Telegram (when they linked their Telegram)
-const STAFF_PUSH = new Set(['revoked_card', 'card_blocked', 'left_inside', 'parent_denied', 'parent_denied_office', 'pickup_locked', 'repeat_scan', 'unknown_card']);
+// Alerts that also go to the principal/admin on WhatsApp (their mobile in Logins)
+const STAFF_PUSH = new Set(['revoked_card', 'card_blocked', 'left_inside', 'parent_denied', 'parent_denied_office', 'pickup_locked', 'repeat_scan', 'unknown_card', 'parent_no_response']);
 
 async function raise(type, refs, data, storeAs = type, { notifyStaff } = {}) {
   const [text, textEn] = T[type](data);
   const alert = await Alert.create({ type: storeAs, text, textEn, student: refs.student || null, pickup: refs.pickup || null, className: refs.className || '' });
   if (notifyStaff ?? STAFF_PUSH.has(type)) {
-    require('./telegram').notifyStaff(`⚠ ${text}`, `⚠ ${textEn}`).catch(() => {});
+    const subject = data.student ? `${data.student}${data.cls ? ` (Class ${data.cls})` : ''}` : 'School gate alert';
+    const job = require('./notify').notifyStaff({ text, textEn, subject }).catch(() => 0);
+    const { notify } = require('./notify');
+    notify.pending.add(job);
+    job.finally(() => notify.pending.delete(job));
   }
   return alert;
 }

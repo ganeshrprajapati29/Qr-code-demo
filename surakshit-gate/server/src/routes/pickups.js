@@ -5,6 +5,7 @@ const config = require('../config');
 const Student = require('../models/Student');
 const Attendance = require('../models/Attendance');
 const Pickup = require('../models/Pickup');
+const Message = require('../models/Message');
 const { raise } = require('../services/alerts');
 const Setting = require('../models/Setting');
 const HttpError = require('../utils/httpError');
@@ -58,13 +59,15 @@ async function issueOtp(p, student, settings) {
     kind: 'pickup_request',
     pickup: p._id,
     data: { name: student.name, picker: p.pickerName, relation: p.relation, link: `${config.publicUrl}/p/${token}`, otp, ttl: settings.otpTtlMin },
-    photoPath: p.photo ? require('path').join(config.dirs.pickups, p.photo) : undefined, // Telegram shows the photo
-    photo: p.photo ? { kind: 'pickups', name: p.photo } : undefined, // Twilio WhatsApp attaches it via a signed link
   });
   p.message = msg._id;
-  // the OTP also goes by SMS to the parent's phone (works without internet / WhatsApp)
+  // the OTP is inside the WhatsApp message; only if WhatsApp did not go, it goes by SMS (apitxt sendOTP) as a backup
   p.otpSms = { status: 'none' };
-  if (sms.enabled()) {
+  await notify.jobs.get(msg);
+  const sent = await Message.findById(msg._id).select('provider status').lean();
+  if (sent?.provider === 'apitxt' && ['sent', 'delivered', 'read'].includes(sent.status)) {
+    p.otpSms = { status: 'whatsapp', at: new Date() };
+  } else if (sms.enabled()) {
     try {
       const r = await sms.sendOtp(student.guardianPhone, otp);
       p.otpSms = r.skipped ? { status: 'skipped', error: 'test mode', at: new Date() } : { status: 'sent', requestId: r.requestId, at: new Date() };

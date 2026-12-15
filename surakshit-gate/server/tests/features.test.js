@@ -1,12 +1,10 @@
-// Card block, absent alert, left-inside alert, Telegram bot, manual WhatsApp queue
+// Card block, absent alert, left-inside alert, manual WhatsApp queue
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const http = require('http');
 const mongoose = require('mongoose');
 const { start, stop, reset, as, JPEG } = require('./helpers');
 const config = require('../src/config');
 const { notify } = require('../src/services/notify');
-const telegram = require('../src/services/telegram');
 const daily = require('../src/services/daily');
 const Message = require('../src/models/Message');
 const Student = require('../src/models/Student');
@@ -16,51 +14,19 @@ const Attendance = require('../src/models/Attendance');
 const Pickup = require('../src/models/Pickup');
 const { dayKey } = require('../src/utils/time');
 
-// ---- fake Telegram Bot API ----
-const tg = { calls: [], fail: null, server: null };
-function fakeTelegram() {
-  return new Promise((resolve) => {
-    tg.server = http.createServer((req, res) => {
-      const chunks = [];
-      req.on('data', (c) => chunks.push(c));
-      req.on('end', () => {
-        const raw = Buffer.concat(chunks).toString('latin1');
-        const method = req.url.split('/').pop();
-        let body = {};
-        if ((req.headers['content-type'] || '').includes('json')) body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-        else for (const m of raw.matchAll(/name="([^"]+)"\r\n\r\n([^\r]*)/g)) body[m[1]] = m[2];
-        tg.calls.push({ method, body });
-        res.setHeader('content-type', 'application/json');
-        if (tg.fail && tg.fail(method, body)) return res.end(JSON.stringify({ ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' }));
-        if (method === 'getMe') return res.end(JSON.stringify({ ok: true, result: { id: 1, is_bot: true, username: 'test_gate_bot' } }));
-        res.end(JSON.stringify({ ok: true, result: method === 'getUpdates' ? [] : { message_id: tg.calls.length } }));
-      });
-    });
-    tg.server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${tg.server.address().port}`));
-  });
-}
-
 before(async () => {
   await start();
-  config.telegram.apiBase = await fakeTelegram();
-  config.telegram.token = 'TEST:TOKEN';
-  config.telegram.polling = false;
 });
 after(async () => {
-  config.telegram.token = '';
   config.messages.provider = 'demo';
-  tg.server.close();
   await stop();
 });
 beforeEach(async () => {
   await reset();
-  tg.calls = [];
-  tg.fail = null;
   config.messages.provider = 'demo';
 });
 
 const add = async (admin, over = {}) => (await admin.post('/api/students').send({ name: 'आरव', className: '5A', guardianPhone: '9876543210', photo: JPEG, ...over }).expect(201)).body.student;
-const startUpdate = (chatId, text, name = 'Papa') => ({ message: { chat: { id: chatId, type: 'private' }, from: { first_name: name }, text } });
 
 test('card block: one button (admin & principal), red at gate + alert, new card has a new ID', async () => {
   const admin = await as('admin');
@@ -159,56 +125,7 @@ test('left inside: children without exit scan after home time are listed for the
   assert.deepEqual(rep.leftInside.map((x) => x.name), ['अंदर रह गया']);
 });
 
-test('Telegram: parent joins by link, gets messages; pickup photo with YES/NO buttons', async () => {
-  config.messages.provider = 'auto';
-  const admin = await as('admin');
-  const guard = await as('guard');
-  const s = await add(admin);
-  const inv = (await admin.get(`/api/students/${s.id}/telegram`).expect(200)).body;
-  assert.equal(inv.botReady, true);
-  const code = inv.link.match(/start=(p_[A-Za-z0-9_-]+)$/)[1];
-  assert.ok(inv.link.startsWith('https://t.me/test_gate_bot?start=p_'), 'L170');
-  assert.ok(inv.waUrl.startsWith('https://wa.me/919876543210?text='), 'L171');
-
-  await telegram.handleUpdate(startUpdate(111, `/start ${code}`, 'आरव के पापा'));
-  await telegram.handleUpdate(startUpdate(222, '/start p_wrongcodewrong'));
-  const st = await Student.findById(s.id);
-  assert.deepEqual(st.telegramChats.map((c) => c.chatId), ['111']);
-  assert.ok(tg.calls.some((c) => c.method === 'sendMessage' && c.body.chat_id === '111' && /जुड़ गए/.test(c.body.text)), 'L177');
-  assert.ok(tg.calls.some((c) => c.method === 'sendMessage' && c.body.chat_id === '222' && /सही नहीं/.test(c.body.text)), 'L178');
-
-  tg.calls = [];
-  await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
-  await notify.flush();
-  const arr = await Message.findOne({ kind: 'arrival' });
-  assert.equal(arr.provider, 'telegram');
-  assert.equal(arr.status, 'delivered');
-  assert.ok(tg.calls.some((c) => c.method === 'sendMessage' && c.body.chat_id === '111' && /पहुँच गए/.test(c.body.text)), 'L186');
-
-  // pickup: photo + buttons; button from another chat is refused; from the parent = YES
-  await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
-  const p = (await guard.post('/api/pickups').send({ studentId: s.id, pickerName: 'राकेश', relation: 'चाचा', photo: JPEG }).expect(201)).body.pickup;
-  await notify.flush();
-  const photo = tg.calls.find((c) => c.method === 'sendPhoto');
-  assert.ok(photo && photo.body.chat_id === '111', 'L193');
-  assert.match(photo.body.reply_markup, new RegExp(`pk:${p.id}:y`));
-  await telegram.handleUpdate({ callback_query: { id: 'x1', data: `pk:${p.id}:y`, from: { id: 999 }, message: { chat: { id: 999 }, message_id: 5 } } });
-  assert.equal((await Pickup.findById(p.id)).status, 'awaiting_parent', 'stranger cannot approve');
-  await telegram.handleUpdate({ callback_query: { id: 'x2', data: `pk:${p.id}:y`, from: { id: 111 }, message: { chat: { id: 111 }, message_id: 6 } } });
-  const after = await Pickup.findById(p.id);
-  assert.equal(after.status, 'approved');
-  assert.ok(after.linkOpenedAt, 'counts as seen');
-  assert.equal((await Message.findById(after.message)).status, 'read');
-  // the guard still needs the OTP (in the Telegram message)
-  const otp = (await Message.findById(after.message)).text.match(/OTP: (\d{4})/)[1];
-  await guard.post(`/api/pickups/${p.id}/verify`).send({ otp }).expect(200);
-
-  // /stop disconnects
-  await telegram.handleUpdate(startUpdate(111, '/stop'));
-  assert.equal((await Student.findById(s.id)).telegramChats.length, 0);
-});
-
-test('No Telegram: message waits in the office WhatsApp queue; Telegram failure falls back there', async () => {
+test('No WhatsApp API: message waits in the office WhatsApp queue', async () => {
   config.messages.provider = 'auto';
   const admin = await as('admin');
   const principal = await as('principal');
@@ -227,31 +144,5 @@ test('No Telegram: message waits in the office WhatsApp queue; Telegram failure 
   await principal.post(`/api/admin/messages/${q[0].id}/manual-sent`).expect(409);
   assert.equal((await Message.findById(m._id)).status, 'sent');
 
-  // linked, but the parent blocked the bot -> chat removed, message goes to the queue
-  await Student.updateOne({ _id: s.id }, { telegramChats: [{ chatId: '555', name: 'x', linkedAt: new Date() }] });
-  tg.fail = (method) => method === 'sendMessage';
-  await guard.post('/api/gate/exit').send({ studentId: s.id }).expect(200);
-  await notify.flush();
-  const ex = await Message.findOne({ kind: 'exit' });
-  assert.equal(ex.provider, 'manual');
-  assert.equal(ex.status, 'pending');
-  assert.match(ex.error, /Telegram/);
-  assert.equal((await Student.findById(s.id)).telegramChats.length, 0);
 });
 
-test('Staff Telegram: principal links and receives alerts (blocked card)', async () => {
-  const principal = await as('principal');
-  const r = (await principal.get('/api/auth/telegram').expect(200)).body;
-  assert.equal(r.allowed, true);
-  const code = r.link.match(/start=(s_[A-Za-z0-9_-]+)$/)[1];
-  await telegram.handleUpdate(startUpdate(777, `/start ${code}`, 'Principal'));
-  assert.equal((await principal.get('/api/auth/telegram').expect(200)).body.linked, true);
-  assert.equal((await (await as('guard')).get('/api/auth/telegram').expect(200)).body.allowed, false);
-
-  tg.calls = [];
-  const s = await add(await as('admin'));
-  await principal.post(`/api/students/${s.id}/block-card`).expect(200);
-  await new Promise((r2) => setTimeout(r2, 100));
-  const sent = tg.calls.find((c) => c.method === 'sendMessage' && c.body.chat_id === '777');
-  assert.ok(sent && /बंद किया गया/.test(sent.body.text) && /was blocked/.test(sent.body.text), 'L256');
-});

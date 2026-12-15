@@ -4,7 +4,7 @@ import { Spinner, Ticks, Empty } from '../../ui/bits.jsx';
 import { dateTime, time } from '../../lib/format.js';
 import { t } from '../../i18n.jsx';
 
-const KIND = { arrival: 'आया', exit: 'निकला', pickup_request: 'पिकअप', pickup_done: 'सौंपा', alert: 'अलर्ट', absent: 'नहीं आया' };
+const KIND = { arrival: 'आया', exit: 'निकला', pickup_request: 'पिकअप', pickup_done: 'सौंपा', alert: 'अलर्ट', absent: 'नहीं आया', staff_alert: 'स्टाफ अलर्ट', otp: 'OTP' }; // i18n-keys
 
 export default function Messages() {
   const [data, setData] = useState(null);
@@ -48,7 +48,7 @@ export default function Messages() {
                 <li key={m.id} className="list-row col">
                   <div className="row between"><span><span className="chip chip-grey">{t(KIND[m.kind])}</span> <b>{m.student?.name}</b> <small className="muted">{m.to}</small></span><Ticks status={m.status} /></div>
                   <div className="tiny">{m.text}</div>
-                  <small className="muted">{dateTime(m.createdAt)}{m.via === 'twilio' && <> · WhatsApp{m.withPhoto ? ' 📷' : ''}{m.sentTo && m.sentTo !== `whatsapp:+91${m.to}` ? ` → ${m.sentTo.replace('whatsapp:', '')} (${t('टेस्ट')})` : ''}</>}{m.error && <span className="c-red"> · {t(m.error)}</span>}</small>
+                  <small className="muted">{dateTime(m.createdAt)}{m.via === 'apitxt' && <> · WhatsApp{m.withPhoto ? ' 📷' : ''}{m.sentTo && m.sentTo !== `91${m.to}` ? ` → ${m.sentTo} (${t('टेस्ट')})` : ''}</>}{m.error && <span className="c-red"> · {t(m.error)}</span>}</small>
                 </li>
               ))}
             </ul>

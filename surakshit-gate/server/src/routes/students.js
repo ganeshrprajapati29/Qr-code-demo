@@ -30,7 +30,6 @@ function shape(s, { withCard = false } = {}) {
     cardBlocked: s.cardBlocked,
     cardBlockedAt: s.cardBlockedAt,
     cardBlockedBy: s.cardBlockedBy,
-    telegramLinked: (s.telegramChats || []).length,
     phoneStatus: s.phoneStatus,
     phoneStatusNote: s.phoneStatusNote,
     phoneVerifiedAt: s.phoneVerifiedAt,
@@ -108,52 +107,6 @@ router.post('/:id/verify-phone', managers, async (req, res) => {
   await s.save();
   await audit(req, 'student.phone.verified', `${s.name} ${s.guardianPhone}`);
   res.json({ student: shape(s, { withCard: true }) });
-});
-
-// ---- Telegram: invite links for parents ----
-const telegram = require('../services/telegram');
-function inviteText(s, link, school) {
-  return s.guardianLang === 'en'
-    ? `${school}: Get free messages about ${s.name} (Class ${s.className}) on Telegram — arrival, leaving, absence and safe pickup. Open this link and tap START: ${link}`
-    : `${school}: ${s.name} (क्लास ${s.className}) के आने, जाने, न आने और सुरक्षित पिकअप के मैसेज Telegram पर मुफ्त पाएँ। यह लिंक खोलकर START दबाएँ: ${link}`;
-}
-
-// GET /api/students/telegram-invites?class=5A -> invite links (send them once on WhatsApp)
-router.get('/telegram-invites', managers, async (req, res) => {
-  const filter = { active: true };
-  if (typeof req.query.class === 'string' && req.query.class) filter.className = req.query.class.toUpperCase();
-  const list = await Student.find(filter).sort({ className: 1, rollNo: 1, name: 1 }).collation({ locale: 'en', numericOrdering: true });
-  const school = (await require('../models/Setting').get()).schoolName;
-  const { waLink } = require('../services/notify');
-  const out = [];
-  for (const s of list) {
-    const link = await telegram.deepLink(`p_${s.tgLinkCode}`);
-    out.push({ id: String(s._id), name: s.name, className: s.className, guardianPhone: s.guardianPhone, linked: s.telegramChats.length, link, waUrl: link ? waLink(s.guardianPhone, inviteText(s, link, school)) : null });
-  }
-  res.json({ botReady: telegram.enabled(), bot: await telegram.username(), students: out });
-});
-
-router.get('/:id/telegram', managers, async (req, res) => {
-  const s = await load(req.params.id);
-  const link = await telegram.deepLink(`p_${s.tgLinkCode}`);
-  const school = (await require('../models/Setting').get()).schoolName;
-  const { waLink } = require('../services/notify');
-  res.json({
-    botReady: telegram.enabled(),
-    link,
-    waUrl: link ? waLink(s.guardianPhone, inviteText(s, link, school)) : null,
-    chats: s.telegramChats.map((c) => ({ name: c.name, linkedAt: c.linkedAt })),
-  });
-});
-
-// new link + disconnect everyone (e.g. phone lost)
-router.post('/:id/telegram/reset', managers, async (req, res) => {
-  const s = await load(req.params.id);
-  s.tgLinkCode = newLinkCode();
-  s.telegramChats = [];
-  await s.save();
-  await audit(req, 'telegram.reset', s.name);
-  res.json({ ok: true, link: await telegram.deepLink(`p_${s.tgLinkCode}`) });
 });
 
 router.get('/:id', managers, async (req, res) => {

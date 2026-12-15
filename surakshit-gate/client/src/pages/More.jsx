@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth, can } from '../auth.jsx';
-import { get, post } from '../api.js';
+import { post } from '../api.js';
 import { useToast } from '../ui/Toast.jsx';
 import Modal from '../ui/Modal.jsx';
 import { roleLabel } from '../lib/format.js';
@@ -16,7 +16,6 @@ export default function More() {
     can(user, 'admin', 'principal') && ['/pickups', '🧍', 'पिकअप रिकॉर्ड'],
     can(user, 'admin', 'principal') && ['/alerts', '⚠️', 'अलर्ट'],
     can(user, 'admin', 'principal') && ['/whatsapp', '📲', 'WhatsApp (ऑफिस से भेजने बाकी)'],
-    can(user, 'admin', 'principal') && ['/telegram', '✈️', 'माँ-बाप को Telegram से जोड़ें'],
     can(user, 'admin', 'principal') && ['/messages', '💬', 'मैसेज और डेमो फोन'],
     can(user, 'admin', 'principal') && ['/cards', '🪪', 'QR कार्ड प्रिंट (PDF)'],
     can(user, 'admin', 'principal') && ['/teacher', '📋', 'परेड गिनती'],
@@ -43,28 +42,19 @@ export default function More() {
         <li><button onClick={() => setPw(true)}><span aria-hidden="true">🔑</span>{t('पासवर्ड बदलें')}<i aria-hidden="true">›</i></button></li>
         <li><button onClick={logout} className="c-red"><span aria-hidden="true">⎋</span>{t('लॉगआउट')}<i aria-hidden="true">›</i></button></li>
       </ul>
-      {can(user, 'admin', 'principal') && <StaffTelegram />}
+      {can(user, 'admin', 'principal') && <StaffWhatsApp user={user} />}
       {pw && <PasswordModal reset={user.canResetPassword} onClose={() => setPw(false)} />}
     </div>
   );
 }
 
-// principal / admin: school alerts (blocked card, children left inside, refused pickups) on Telegram
-function StaffTelegram() {
-  const toast = useToast();
-  const [d, setD] = useState(null);
-  const load = () => get('/auth/telegram').then(setD).catch(() => {});
-  useEffect(() => { load(); }, []);
-  if (!d?.allowed) return null;
+// principal / admin: school alerts (blocked card, children left inside, refused pickups) come on WhatsApp
+function StaffWhatsApp({ user }) {
   return (
-    <div className="card" data-testid="staff-telegram">
-      <div className="row between center-v"><b>✈️ {t('Telegram पर अलर्ट पाएँ')}</b>{d.linked ? <span className="chip chip-green">✓ {t('जुड़ा')}</span> : <span className="chip chip-grey">{t('नहीं जुड़ा')}</span>}</div>
-      <p className="tiny muted">{t('कार्ड बंद होना/स्कैन होना, छुट्टी के बाद अंदर रह गए बच्चे, पिकअप में मना — सीधे आपके Telegram पर।')}</p>
-      {!d.botReady ? <p className="tiny muted">{t('Telegram बॉट अभी सेट नहीं है (सर्वर पर TELEGRAM_BOT_TOKEN)।')}</p> : d.linked ? (
-        <button className="link small" onClick={() => post('/auth/telegram/unlink').then(() => { toast(t('Telegram हटाया गया')); load(); })}>{t('हटाएँ')} ({d.name})</button>
-      ) : (
-        <a className="btn btn-blue btn-sm" href={d.link} target="_blank" rel="noopener noreferrer">{t('Telegram खोलें और START दबाएँ')}</a>
-      )}
+    <div className="card" data-testid="staff-whatsapp">
+      <div className="row between center-v"><b>🟢 {t('WhatsApp पर अलर्ट')}</b>{user.hasMobile ? <span className="chip chip-green">✓ {user.mobile}</span> : <span className="chip chip-grey">{t('मोबाइल नहीं')}</span>}</div>
+      <p className="tiny muted">{t('कार्ड बंद होना/स्कैन होना, छुट्टी के बाद अंदर रह गए बच्चे, पिकअप में मना — सीधे आपके WhatsApp पर।')}</p>
+      {!user.hasMobile && <p className="tiny muted">{t('एडमिन “लॉगिन” पेज में आपका मोबाइल नंबर डाले, तब अलर्ट आएँगे।')}</p>}
     </div>
   );
 }

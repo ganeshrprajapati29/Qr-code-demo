@@ -20,7 +20,7 @@ const config = {
 
   messages: {
     // demo = nothing real is sent (demo phone screen)
-    // auto = Telegram for parents who joined the bot, else WhatsApp Cloud API if set up, else manual WhatsApp queue for the office
+    // auto = WhatsApp templates via apitxt; if a send is not possible the message waits in the office WhatsApp queue
     provider: process.env.MESSAGE_PROVIDER || 'demo',
     demoDeliverMs: num(process.env.DEMO_DELIVER_MS, 800),
   },
@@ -40,7 +40,6 @@ const config = {
       pickup_done: process.env.APITXT_TPL_PICKUP_DONE || '',
     },
   },
-  // Twilio WhatsApp (text + photo). TWILIO_TEST_TO sends EVERY parent message to one test number.
   // apitxt WhatsApp (Meta Cloud API templates) — same APITXT_AUTHKEY as SMS
   apitxtWa: {
     project: process.env.APITXT_WA_PROJECT || '', // project_ref_id, e.g. PROJ_xxxxxxxxxxxx
@@ -53,26 +52,12 @@ const config = {
       arrival: process.env.APITXT_WA_TPL_ARRIVAL || '',
       status: process.env.APITXT_WA_TPL_STATUS || '',
       pickupDone: process.env.APITXT_WA_TPL_PICKUP_DONE || '',
+      // AUTHENTICATION template, body {{1}} = OTP (login OTP + parent number check)
+      otp: process.env.APITXT_WA_TPL_OTP || '',
     },
   },
-  twilio: {
-    sid: process.env.TWILIO_ACCOUNT_SID || '',
-    token: process.env.TWILIO_AUTH_TOKEN || '',
-    from: process.env.TWILIO_WHATSAPP_FROM || '', // e.g. whatsapp:+14155238886 (sandbox) or your approved sender
-    testTo: process.env.TWILIO_TEST_TO || '', // e.g. whatsapp:+919050735382
-    // senders that only accept templates (error 21654): use these Content SIDs; empty = create them automatically
-    contentText: process.env.TWILIO_CONTENT_SID_TEXT || '', // template body "{{1}}"
-    contentMedia: process.env.TWILIO_CONTENT_SID_MEDIA || '', // body "{{1}}", media "<PUBLIC_URL>/api/public/m/{{2}}"
-    contentBase: (process.env.TWILIO_CONTENT_API || 'https://content.twilio.com').replace(/\/+$/, ''),
-    apiBase: (process.env.TWILIO_API_BASE || 'https://api.twilio.com').replace(/\/+$/, ''),
-  },
-  // signs short-lived public photo links (Twilio downloads the child's photo from this link)
+  // signs short-lived public photo links (WhatsApp downloads the child's photo from this link)
   mediaSecret: process.env.MEDIA_SECRET || require('crypto').randomBytes(32).toString('hex'),
-  telegram: {
-    token: process.env.TELEGRAM_BOT_TOKEN || '',
-    apiBase: (process.env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/+$/, ''),
-    polling: process.env.TELEGRAM_POLLING !== 'off',
-  },
   whatsapp: {
     token: process.env.WA_TOKEN || '',
     phoneNumberId: process.env.WA_PHONE_NUMBER_ID || '',

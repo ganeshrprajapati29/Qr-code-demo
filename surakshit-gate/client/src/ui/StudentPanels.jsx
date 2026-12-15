@@ -57,7 +57,6 @@ export function CardPanel({ student, onChange }) {
   );
 }
 
-// Telegram: invite the parents once, after that messages are automatic and free
 // parent's number check: SMS OTP goes to the parent, they tell it to the office
 export function PhoneVerifyPanel({ student, onChange }) {
   const toast = useToast();
@@ -112,43 +111,6 @@ export function PhoneVerifyPanel({ student, onChange }) {
         </form>
       )}
       {error && <p className="alert alert-red small">{error}</p>}
-    </div>
-  );
-}
-
-export function TelegramPanel({ student }) {
-  const toast = useToast();
-  const [d, setD] = useState(null);
-  const load = useCallback(() => get(`/students/${student.id}/telegram`).then(setD).catch(() => setD({ botReady: false })), [student.id]);
-  useEffect(() => { load(); }, [load]);
-  if (!d) return null;
-  if (!d.botReady) return <div className="card subtle tiny muted">{t('Telegram बॉट अभी सेट नहीं है (सर्वर पर TELEGRAM_BOT_TOKEN)।')}</div>;
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(d.link);
-      toast(t('लिंक कॉपी हुआ'));
-    } catch {
-      toast(d.link);
-    }
-  }
-  async function reset() {
-    if (!confirm(t('पुराना लिंक बंद होगा और जुड़े हुए सभी फोन हट जाएँगे। आगे बढ़ें?'))) return;
-    await post(`/students/${student.id}/telegram/reset`);
-    toast(t('नया लिंक बना'));
-    load();
-  }
-  return (
-    <div className="card subtle" data-testid="telegram-panel">
-      <div className="row between center-v">
-        <b>✈️ Telegram</b>
-        {d.chats.length ? <span className="chip chip-green">{t('{n} फोन जुड़े', { n: d.chats.length })}</span> : <span className="chip chip-amber">{t('नहीं जुड़ा')}</span>}
-      </div>
-      <p className="tiny muted">{d.chats.length ? d.chats.map((c) => c.name || '—').join(', ') : t('माँ-बाप को यह लिंक एक बार भेजें। वे START दबाएँगे तो आने-जाने, न आने और पिकअप के मैसेज अपने आप मुफ्त जाएँगे।')}</p>
-      <div className="row gap wrap">
-        {d.waUrl && <a className="btn btn-wa btn-sm" href={d.waUrl} target="_blank" rel="noopener noreferrer">{t('WhatsApp पर लिंक भेजें')}</a>}
-        <button type="button" className="btn btn-outline btn-sm" onClick={copy}>{t('लिंक कॉपी करें')}</button>
-        {d.chats.length > 0 && <button type="button" className="link small" onClick={reset}>{t('सबको हटाएँ / नया लिंक')}</button>}
-      </div>
     </div>
   );
 }

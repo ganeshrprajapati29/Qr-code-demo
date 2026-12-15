@@ -69,7 +69,7 @@ router.post('/otp/request', otpLimiter, async (req, res) => {
   if (!user || !user.mobile) return res.json({ ok: true, sent: false, hint: 'NO_MOBILE' });
   if (user.lockUntil && user.lockUntil > new Date()) throw new HttpError(429, 'यह लॉगिन अभी बंद है, बाद में कोशिश करें', { reason: 'LOCKED' });
   const r = await require('../services/otp').issue(user, LOGIN_OTP, user.mobile);
-  res.json({ ok: true, sent: true, to: `${user.mobile.slice(0, 2)}xxxxx${user.mobile.slice(-3)}`, ttlMin: r.ttlMin });
+  res.json({ ok: true, sent: true, to: `${user.mobile.slice(0, 2)}xxxxx${user.mobile.slice(-3)}`, ttlMin: r.ttlMin, channel: r.channel });
 });
 
 router.post('/otp/verify', otpLimiter, async (req, res) => {
@@ -94,26 +94,7 @@ router.post('/logout', async (req, res) => {
 
 router.get('/me', requireAuth, async (req, res) => {
   const s = await Setting.get();
-  res.json({ user: req.user.toPublic(), school: { name: s.schoolName, officePhone: s.officePhone, smsOtp: require('../services/sms').enabled() } });
-});
-
-// staff Telegram link (principal / admin get school alerts on Telegram)
-router.get('/telegram', requireAuth, async (req, res) => {
-  const telegram = require('../services/telegram');
-  if (!['admin', 'principal'].includes(req.user.role)) return res.json({ allowed: false });
-  if (!req.user.tgLinkCode) {
-    req.user.tgLinkCode = require('../services/cards').newLinkCode();
-    await req.user.save();
-  }
-  res.json({ allowed: true, botReady: telegram.enabled(), link: await telegram.deepLink(`s_${req.user.tgLinkCode}`), linked: Boolean(req.user.telegramChatId), name: req.user.telegramName });
-});
-
-router.post('/telegram/unlink', requireAuth, async (req, res) => {
-  req.user.telegramChatId = '';
-  req.user.telegramName = '';
-  req.user.tgLinkCode = require('../services/cards').newLinkCode();
-  await req.user.save();
-  res.json({ ok: true });
+  res.json({ user: req.user.toPublic(), school: { name: s.schoolName, officePhone: s.officePhone, smsOtp: await require('../services/otpSend').otpReady() } });
 });
 
 router.post('/password', requireAuth, async (req, res) => {

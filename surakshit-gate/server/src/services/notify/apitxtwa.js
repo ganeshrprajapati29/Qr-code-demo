@@ -57,13 +57,15 @@ function build(kind, { student, data, school, lang, tpl, photoUrl, at = new Date
   return { ...t, params: [parent, child, status, dateFmt.format(at), data.time || timeFmt.format(at), school] };
 }
 
-async function send({ to, name, lang, params, imageUrl }) {
+async function send({ to, name, lang, params, imageUrl, urlButtons }) {
   if (!enabled()) throw new WaError('apitxt WhatsApp not set up (APITXT_AUTHKEY, APITXT_WA_PROJECT)');
   const mobile = String(to).replace(/\D/g, '').slice(-10);
   if (!/^[6-9]\d{9}$/.test(mobile)) throw Object.assign(new WaError('WhatsApp: invalid mobile'), { numberProblem: true });
   const body = { authkey: config.sms.key, project_ref_id: config.apitxtWa.project, template_name: name, mobiles: `91${mobile}`, body_params: params.map(clean) };
   if (lang) body.language = lang;
   if (imageUrl) body.header_image_url = imageUrl;
+  // AUTHENTICATION templates: the copy-code button carries the OTP as its URL value
+  if (urlButtons?.length) body.url_buttons = urlButtons.map(clean);
   let res;
   try {
     res = await fetch(`${config.sms.base}/api/sendWA`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
@@ -107,4 +109,4 @@ async function check(name, lang) {
   }
 }
 
-module.exports = { enabled, build, send, check, clean, state, WaError };
+module.exports = { enabled, build, send, check, clean, state, WaError, dateFmt, timeFmt };

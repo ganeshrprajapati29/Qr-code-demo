@@ -1,6 +1,11 @@
-# SMS OTP (apitxt.com)
+# OTP: WhatsApp first, SMS backup (apitxt.com)
 
-The app sends every OTP by SMS through apitxt's default **sendOTP** API. It works **without DLT**.
+Every OTP goes on **WhatsApp first**. SMS (apitxt's default **sendOTP** API, works **without DLT**) is only the backup
+when WhatsApp is not set up or fails.
+
+- Pickup OTP: inside the WhatsApp pickup message (status template). SMS only if that WhatsApp did not go.
+- Login OTP / parent number check: WhatsApp **otp** template (an *Authentication* template in apitxt, set in
+  Settings → WhatsApp templates). SMS if that template is empty or the send fails.
 
 | Where | Who gets the OTP | What it does |
 |---|---|---|
@@ -9,7 +14,7 @@ The app sends every OTP by SMS through apitxt's default **sendOTP** API. It work
 | Child → "Parent's number" | Parent's mobile | Parent tells the 4-digit OTP to the office → number marked "Verified by OTP". Changing the number clears it. |
 | Settings → SMS OTP | Any number | "Send test OTP" to check the key. Shows test mode, SMS count and the last error. |
 
-OTPs are stored only as hashes. If an SMS fails (wrong number) the pickup still works, the gate screen shows "OTP SMS could not be sent", and the office gets an alert.
+OTPs are stored only as hashes. The gate screen shows how the OTP went (WhatsApp, or SMS backup). If both fail (wrong number) the pickup still works, the screen says so, and the office gets an alert.
 
 ## Server settings (`/opt/surakshit-gate/shared/.env`)
 
@@ -31,4 +36,4 @@ APITXT_PE_ID=<DLT entity id>
 APITXT_TPL_ARRIVAL=<template id>   APITXT_TPL_EXIT=…   APITXT_TPL_ABSENT=…   APITXT_TPL_PICKUP_DONE=…
 ```
 
-A kind without a template is simply not sent by SMS (WhatsApp / Telegram / office queue keep working).
+A kind without a template is simply not sent by SMS (WhatsApp / office queue keep working).

@@ -31,7 +31,6 @@ const shapeSettings = (s) => ({
   leftInsideAfterMin: s.leftInsideAfterMin,
   leftInsideEnabled: s.leftInsideEnabled,
   weeklyOff: s.weeklyOff,
-  telegram: require('../services/telegram').status(),
   sms: require('../services/sms').status(),
   waApitxt: {
     enabled: require('../services/notify/apitxtwa').enabled(),
@@ -42,13 +41,6 @@ const shapeSettings = (s) => ({
     lastError: require('../services/notify/apitxtwa').state.lastError,
     lastOkAt: require('../services/notify/apitxtwa').state.lastOkAt,
     sent: require('../services/notify/apitxtwa').state.sent,
-  },
-  twilio: {
-    enabled: require('../services/notify/twilio').enabled(),
-    from: config.twilio.from,
-    testTo: config.twilio.testTo,
-    photos: config.publicUrl.startsWith('https://'),
-    lastError: require('../services/notify/twilio').state.lastError,
   },
   lastBackupAt: s.lastBackupAt,
   messageProvider: config.messages.provider,
@@ -89,7 +81,7 @@ router.put('/settings', admin, async (req, res) => {
   }
   if (b.waTemplates !== undefined) {
     if (!b.waTemplates || typeof b.waTemplates !== 'object') throw new HttpError(400, 'WhatsApp टेम्पलेट सही नहीं');
-    for (const k of ['arrivalPhoto', 'arrival', 'status', 'pickupDone']) {
+    for (const k of ['arrivalPhoto', 'arrival', 'status', 'pickupDone', 'otp']) {
       const t = b.waTemplates[k];
       if (t === undefined) continue;
       const name = typeof t?.name === 'string' ? t.name.trim() : '';
@@ -240,12 +232,21 @@ router.post('/wa/test', requireRole('admin', 'principal'), async (req, res) => {
   const { signedPhotoUrl } = require('../services/mediaLink');
   if (!wa.enabled()) throw new HttpError(400, 'apitxt WhatsApp सेट नहीं है (APITXT_AUTHKEY, APITXT_WA_PROJECT)');
   const which = req.body?.template;
-  if (!['arrivalPhoto', 'arrival', 'status', 'pickupDone'].includes(which)) throw new HttpError(400, 'टेम्पलेट चुनें');
+  if (!['arrivalPhoto', 'arrival', 'status', 'pickupDone', 'otp'].includes(which)) throw new HttpError(400, 'टेम्पलेट चुनें');
   const to = typeof req.body?.to === 'string' ? req.body.to.replace(/\D/g, '').slice(-10) : config.apitxtWa.testTo.split(',')[0];
   if (!/^[6-9]\d{9}$/.test(to || '')) throw new HttpError(400, 'सही 10 अंकों का मोबाइल नंबर डालें');
   const s = await Setting.get();
   const tpl = waTemplates(s);
   if (!tpl[which].name) throw new HttpError(400, 'पहले इस टेम्पलेट का नाम भरें');
+  if (which === 'otp') {
+    try {
+      const r = await wa.send({ to, name: tpl.otp.name, lang: tpl.otp.lang, params: ['123456'], urlButtons: ['123456'] });
+      await audit(req, 'wa.test', `otp ${to} ${r.requestId || ''}`);
+      return res.json({ ok: true, to, template: tpl.otp.name, requestId: r.requestId, withPhoto: false });
+    } catch (e) {
+      throw new HttpError(502, e.message);
+    }
+  }
   const st = await Student.findOne({ active: true, photo: /\.(jpe?g|png)$/i }) || await Student.findOne({ active: true });
   const fake = st || { name: 'Test Child', className: '5A', guardianName: 'Parent' };
   const { clock } = require('../utils/time');
@@ -259,31 +260,6 @@ router.post('/wa/test', requireRole('admin', 'principal'), async (req, res) => {
     await audit(req, 'wa.test', `${which} ${to} ${r.requestId || ''}`);
     res.json({ ok: true, to, template: job.name, requestId: r.requestId, withPhoto: Boolean(job.imageUrl) });
   } catch (e) {
-    throw new HttpError(502, e.message);
-  }
-});
-
-// ---- Twilio: send a test WhatsApp (text + a child's photo) ----
-router.post('/twilio/test', requireRole('admin', 'principal'), async (req, res) => {
-  const twilio = require('../services/notify/twilio');
-  const { signedPhotoUrl } = require('../services/mediaLink');
-  if (!twilio.enabled()) throw new HttpError(400, 'Twilio सेट नहीं है');
-  const id = req.body?.studentId;
-  const st = typeof id === 'string' && /^[a-f0-9]{24}$/.test(id) ? await Student.findById(id) : null;
-  const s = await Setting.get();
-  const to = typeof req.body?.to === 'string' && /^[6-9]\d{9}$/.test(req.body.to) ? twilio.waAddress(req.body.to) : st ? twilio.waAddress(st.guardianPhone) : config.twilio.testTo;
-  if (!to) throw new HttpError(400, 'किसे भेजें? TWILIO_TEST_TO सेट करें या नंबर डालें');
-  const body = st
-    ? `${s.schoolName}: (टेस्ट) ${st.name} (क्लास ${st.className}) का मैसेज — सुरक्षित गेट से WhatsApp ठीक चल रहा है।`
-    : `${s.schoolName}: (टेस्ट) सुरक्षित गेट से WhatsApp ठीक चल रहा है।`;
-  const mediaUrl = st?.photo ? signedPhotoUrl('students', st.photo) : null;
-  try {
-    const r = await twilio.sendWhatsApp({ to, body, mediaUrl });
-    twilio.state.lastError = '';
-    await audit(req, 'twilio.test', `${r.to} ${r.sid}`);
-    res.json({ ok: true, sid: r.sid, status: r.status, to: r.to, withPhoto: Boolean(mediaUrl) });
-  } catch (e) {
-    twilio.state.lastError = String(e.message).slice(0, 200);
     throw new HttpError(502, e.message);
   }
 });

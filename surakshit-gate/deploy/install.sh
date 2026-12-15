@@ -176,20 +176,13 @@ MONGO_URI=mongodb://127.0.0.1:$MONGO_PORT/surakshit_gate
 DATA_DIR=$BASE/data/app
 PUBLIC_URL=http://$DOMAIN
 CLIENT_DIST=
-# messages: demo (nothing real is sent) | auto (Telegram for parents who joined the bot,
-#           otherwise the office sends from the WhatsApp queue; WhatsApp Cloud API if WA_* is set)
+# messages: demo (nothing real is sent) | auto (WhatsApp via apitxt templates; if that fails
+#           the office sends from the WhatsApp queue; WhatsApp Cloud API if WA_* is set)
 MESSAGE_PROVIDER=demo
-# Telegram bot token from @BotFather (keep it secret)
-TELEGRAM_BOT_TOKEN=
-# Twilio WhatsApp (text + child photo). TWILIO_TEST_TO = send EVERYTHING to one test number
-TWILIO_ACCOUNT_SID=
-TWILIO_AUTH_TOKEN=
-TWILIO_WHATSAPP_FROM=
-TWILIO_TEST_TO=
-# apitxt.com SMS OTP (pickup OTP, staff OTP login, parent number check). SMS_TEST_TO = only this number gets SMS
+# apitxt.com key: WhatsApp templates + OTP (WhatsApp OTP template, SMS as backup). SMS_TEST_TO = only this number gets SMS
 APITXT_AUTHKEY=
 SMS_TEST_TO=
-# signs the short-lived public photo links that Twilio downloads
+# signs the short-lived public photo links that WhatsApp downloads (child photo header)
 MEDIA_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 # WhatsApp Cloud API (fill and set MESSAGE_PROVIDER=whatsapp)
 WA_TOKEN=
@@ -209,29 +202,9 @@ configure_direct() {
   return 0
 }
 if [ $MODE = direct ]; then configure_direct; else set_env HOST 127.0.0.1; set_env CLIENT_DIST ""; fi
-# Telegram bot: pass TELEGRAM_BOT_TOKEN=... to this installer to switch it on (stored only in .env)
-if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
-  [[ "$TELEGRAM_BOT_TOKEN" =~ ^[0-9]+:[A-Za-z0-9_-]{30,}$ ]] || die "TELEGRAM_BOT_TOKEN does not look like a BotFather token"
-  set_env TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"
-  set_env MESSAGE_PROVIDER auto
-  echo "Telegram bot token saved; messages: auto (Telegram + office WhatsApp queue)"
-fi
-grep -q '^TELEGRAM_BOT_TOKEN=' $ENVF || echo 'TELEGRAM_BOT_TOKEN=' >> $ENVF
 grep -q '^MEDIA_SECRET=.\+' $ENVF || set_env MEDIA_SECRET "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
-# Twilio WhatsApp: pass TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM (and TWILIO_TEST_TO) to switch it on
-if [ -n "${TWILIO_ACCOUNT_SID:-}" ]; then
-  [[ "$TWILIO_ACCOUNT_SID" =~ ^AC[0-9a-f]{32}$ ]] || die "TWILIO_ACCOUNT_SID should look like AC + 32 hex characters"
-  [[ "${TWILIO_AUTH_TOKEN:-}" =~ ^[0-9a-f]{32}$ ]] || die "TWILIO_AUTH_TOKEN should be 32 hex characters"
-  [[ "${TWILIO_WHATSAPP_FROM:-}" =~ ^whatsapp:\+[0-9]{8,15}$ ]] || die "TWILIO_WHATSAPP_FROM should look like whatsapp:+14155238886"
-  [[ -z "${TWILIO_TEST_TO:-}" || "$TWILIO_TEST_TO" =~ ^whatsapp:\+[0-9]{8,15}$ ]] || die "TWILIO_TEST_TO should look like whatsapp:+919XXXXXXXXX"
-  set_env TWILIO_ACCOUNT_SID "$TWILIO_ACCOUNT_SID"
-  set_env TWILIO_AUTH_TOKEN "$TWILIO_AUTH_TOKEN"
-  set_env TWILIO_WHATSAPP_FROM "$TWILIO_WHATSAPP_FROM"
-  set_env TWILIO_TEST_TO "${TWILIO_TEST_TO:-}"
-  set_env MESSAGE_PROVIDER auto
-  echo "Twilio WhatsApp saved (test number: ${TWILIO_TEST_TO:-none}); messages: auto"
-fi
-for k in TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_WHATSAPP_FROM TWILIO_TEST_TO; do grep -q "^$k=" $ENVF || echo "$k=" >> $ENVF; done
+# Telegram and Twilio are no longer used (WhatsApp only): remove their old keys from .env
+sed -i -E '/^(# )?(TELEGRAM_BOT_TOKEN|TWILIO_ACCOUNT_SID|TWILIO_AUTH_TOKEN|TWILIO_WHATSAPP_FROM|TWILIO_TEST_TO)=/d; /^# (Telegram bot token|Twilio WhatsApp)/d' $ENVF
 
 # apitxt SMS OTP: pass APITXT_AUTHKEY=... (and optionally SMS_TEST_TO=10-digit number) to switch it on
 if [ -n "${APITXT_AUTHKEY:-}" ]; then
@@ -251,7 +224,7 @@ if [ -n "${APITXT_WA_PROJECT:-}" ]; then
   if [ "${APITXT_WA_TEST_TO:-}" = off ]; then set_env APITXT_WA_TEST_TO "" ; set_env SMS_TEST_TO ""; echo "WhatsApp + SMS test mode OFF: real parent numbers"
   elif [ -n "${APITXT_WA_TEST_TO:-}" ]; then set_env APITXT_WA_TEST_TO "$APITXT_WA_TEST_TO"; fi
   # approved template names, "name" or "name:lang" (can also be typed in the app: Settings)
-  for k in APITXT_WA_TPL_ARRIVAL_PHOTO APITXT_WA_TPL_ARRIVAL APITXT_WA_TPL_STATUS APITXT_WA_TPL_PICKUP_DONE; do
+  for k in APITXT_WA_TPL_ARRIVAL_PHOTO APITXT_WA_TPL_ARRIVAL APITXT_WA_TPL_STATUS APITXT_WA_TPL_PICKUP_DONE APITXT_WA_TPL_OTP; do
     v="${!k:-}"
     [ -z "$v" ] && continue
     [[ "$v" =~ ^[a-z0-9_]+(:[a-z]{2,3}(_[A-Z]{2})?)?$ ]] || die "$k should look like school or school:en_US"
@@ -260,7 +233,7 @@ if [ -n "${APITXT_WA_PROJECT:-}" ]; then
   set_env MESSAGE_PROVIDER auto
   echo "apitxt WhatsApp saved (project $APITXT_WA_PROJECT); messages: auto"
 fi
-for k in APITXT_WA_PROJECT APITXT_WA_TEST_TO APITXT_WA_TPL_ARRIVAL_PHOTO APITXT_WA_TPL_ARRIVAL APITXT_WA_TPL_STATUS APITXT_WA_TPL_PICKUP_DONE; do grep -q "^$k=" $ENVF || echo "$k=" >> $ENVF; done
+for k in APITXT_WA_PROJECT APITXT_WA_TEST_TO APITXT_WA_TPL_ARRIVAL_PHOTO APITXT_WA_TPL_ARRIVAL APITXT_WA_TPL_STATUS APITXT_WA_TPL_PICKUP_DONE APITXT_WA_TPL_OTP; do grep -q "^$k=" $ENVF || echo "$k=" >> $ENVF; done
 for k in APITXT_AUTHKEY SMS_TEST_TO APITXT_SENDER APITXT_ROUTE APITXT_PE_ID APITXT_TPL_ARRIVAL APITXT_TPL_EXIT APITXT_TPL_ABSENT APITXT_TPL_PICKUP_DONE; do grep -q "^$k=" $ENVF || echo "$k=" >> $ENVF; done
 ln -sfn $ENVF $BASE/app/server/.env
 chmod 640 $ENVF

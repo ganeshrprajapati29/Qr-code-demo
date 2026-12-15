@@ -34,8 +34,7 @@ export default function WhatsAppQueue() {
   return (
     <div className="page">
       <h1 className="page-title">💬 {t('WhatsApp (ऑफिस से)')}</h1>
-      <p className="muted tiny">{t('जिन माँ-बाप ने Telegram नहीं जोड़ा, उनके मैसेज यहाँ आते हैं। “WhatsApp खोलें” दबाएँ — मैसेज लिखा मिलेगा, बस भेजें। पिकअप वाले मैसेज सबसे ऊपर हैं।')}</p>
-      <Link to="/telegram" className="btn btn-outline btn-sm mb">✈️ {t('माँ-बाप को Telegram से जोड़ें (मैसेज अपने आप जाएँगे)')}</Link>
+      <p className="muted tiny">{t('जो मैसेज WhatsApp API से नहीं जा सके (टेम्पलेट मंज़ूर नहीं / बैलेंस खत्म), वे यहाँ आते हैं। “WhatsApp खोलें” दबाएँ — मैसेज लिखा मिलेगा, बस भेजें। पिकअप वाले मैसेज सबसे ऊपर हैं।')}</p>
       {!list ? <Spinner /> : list.length === 0 ? <Empty title={t('कोई मैसेज बाकी नहीं ✓')} /> : (
         <ul className="list">
           {list.map((m) => (
