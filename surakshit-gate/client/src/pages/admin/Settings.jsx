@@ -23,7 +23,7 @@ export default function Settings() {
         pickupPhotoRetentionDays: Number(s.pickupPhotoRetentionDays), backupHour: Number(s.backupHour),
         dismissalTime: s.dismissalTime, repeatGraceMin: Number(s.repeatGraceMin),
         absentAlertTime: s.absentAlertTime, absentAlertEnabled: s.absentAlertEnabled,
-        leftInsideAfterMin: Number(s.leftInsideAfterMin), leftInsideEnabled: s.leftInsideEnabled, weeklyOff: s.weeklyOff,
+        leftInsideAfterMin: Number(s.leftInsideAfterMin), leftInsideEnabled: s.leftInsideEnabled, weeklyOff: s.weeklyOff, exitOtp: s.exitOtp,
       });
       setS(r.settings);
       refresh();
@@ -58,6 +58,7 @@ export default function Settings() {
         <div className="row gap wrap">
           <label className="check"><input type="checkbox" checked={s.absentAlertEnabled} onChange={(e) => setS({ ...s, absentAlertEnabled: e.target.checked })} /> {t('“बच्चा नहीं आया” चालू')}</label>
           <label className="check"><input type="checkbox" checked={s.leftInsideEnabled} onChange={(e) => setS({ ...s, leftInsideEnabled: e.target.checked })} /> {t('“अंदर रह गया” चालू')}</label>
+          <label className="check" data-testid="exit-otp"><input type="checkbox" checked={s.exitOtp} onChange={(e) => setS({ ...s, exitOtp: e.target.checked })} /> {t('छुट्टी में कार्ड स्कैन होते ही लेने वाले की फोटो + माँ-बाप को OTP (हर निकलने पर)')}</label>
         </div>
         <div className="field">
           <span>{t('हर हफ़्ते की छुट्टी (इन दिनों अलर्ट नहीं)')}</span>

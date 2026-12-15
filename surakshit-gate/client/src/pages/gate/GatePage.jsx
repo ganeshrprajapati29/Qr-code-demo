@@ -39,6 +39,11 @@ export default function GatePage() {
       const data = await post('/gate/scan', { code });
       if (data.duplicate) return; // server: same card a moment ago — already on screen, no new entry
       beep(true);
+      // home time: every exit = photo of the person at the gate + OTP to the parent, started by the scan itself
+      if (data.exitOtp && data.event === 'inside' && !data.repeat?.morning && !data.attendance?.outAt) {
+        if (data.openPickupId) return navigate(`/gate/pickup/${data.openPickupId}`);
+        return navigate(`/gate/pickup/new/${data.student.id}?auto=1`);
+      }
       setResult({ ok: true, data, at: Date.now() });
       watch(data.student.id);
       loadRecent();
@@ -48,7 +53,7 @@ export default function GatePage() {
     } finally {
       setBusy(false);
     }
-  }, [loadRecent, watch]);
+  }, [loadRecent, watch, navigate]);
 
   async function exitWithParent() {
     const id = result.data.student.id;
@@ -73,6 +78,7 @@ export default function GatePage() {
       {result && (result.ok ? (
         <ScanCard key={result.at} data={result.data} busy={busy} onExit={exitWithParent}
           onPickup={() => navigate(`/gate/pickup/new/${result.data.student.id}`)}
+          onPhotoOtp={() => navigate(`/gate/pickup/new/${result.data.student.id}?auto=1`)}
           onOpenPickup={() => navigate(`/gate/pickup/${result.data.openPickupId}`)} />
       ) : (
         <div key={result.at} className="scan-card bad" role="alert">
@@ -107,8 +113,8 @@ export default function GatePage() {
   );
 }
 
-function ScanCard({ data, busy, onExit, onPickup, onOpenPickup }) {
-  const { student, attendance, event, arrivalMessage, exitMessage, openPickupId, repeat } = data;
+function ScanCard({ data, busy, onExit, onPickup, onOpenPickup, onPhotoOtp }) {
+  const { student, attendance, event, arrivalMessage, exitMessage, openPickupId, repeat, exitOtp } = data;
   const warnRepeat = repeat && repeat.morning;
   const label = event === 'arrived' ? t('स्कूल पहुँचा ✓') : attendance?.outAt ? t('निकल चुका है') : t('स्कूल में है');
   return (
@@ -148,6 +154,10 @@ function ScanCard({ data, busy, onExit, onPickup, onOpenPickup }) {
       {!attendance?.outAt && event !== 'arrived' && (
         openPickupId ? (
           <button className="btn btn-blue btn-lg mt" onClick={onOpenPickup}>{t('चल रहा पिकअप खोलें →')}</button>
+        ) : exitOtp ? (
+          <div className="exit-actions">
+            <button className="btn btn-green btn-lg" onClick={onPhotoOtp} disabled={busy} data-testid="photo-otp">📷 {t('फोटो लें और OTP भेजें')}</button>
+          </div>
         ) : (
           <div className="exit-actions">
             <button className="btn btn-green btn-lg" onClick={onExit} disabled={busy}>{t('बच्चा निकला (माँ-बाप के साथ)')}</button>

@@ -31,6 +31,7 @@ const shapeSettings = (s) => ({
   leftInsideAfterMin: s.leftInsideAfterMin,
   leftInsideEnabled: s.leftInsideEnabled,
   weeklyOff: s.weeklyOff,
+  exitOtp: s.exitOtp,
   sms: require('../services/sms').status(),
   waApitxt: {
     enabled: require('../services/notify/apitxtwa').enabled(),
@@ -75,6 +76,7 @@ router.put('/settings', admin, async (req, res) => {
   if (b.absentAlertEnabled !== undefined) s.absentAlertEnabled = Boolean(b.absentAlertEnabled);
   if (b.leftInsideAfterMin !== undefined) s.leftInsideAfterMin = int(b.leftInsideAfterMin, 'अंदर रह गया अलर्ट के मिनट', { min: 5, max: 240 });
   if (b.leftInsideEnabled !== undefined) s.leftInsideEnabled = Boolean(b.leftInsideEnabled);
+  if (b.exitOtp !== undefined) s.exitOtp = Boolean(b.exitOtp);
   if (b.weeklyOff !== undefined) {
     if (!Array.isArray(b.weeklyOff) || b.weeklyOff.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) throw new HttpError(400, 'साप्ताहिक छुट्टी के दिन सही नहीं');
     s.weeklyOff = [...new Set(b.weeklyOff)].sort();

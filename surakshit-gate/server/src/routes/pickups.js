@@ -17,6 +17,7 @@ const { notify } = require('../services/notify');
 const { seal } = require('../services/otpVault');
 const svc = require('../services/pickups');
 const sms = require('../services/sms');
+const { signedPhotoUrl } = require('../services/mediaLink');
 
 const router = express.Router();
 const gateStaff = requireRole('guard', 'admin', 'principal');
@@ -58,6 +59,7 @@ async function issueOtp(p, student, settings) {
     kind: 'pickup_request',
     pickup: p._id,
     data: { name: student.name, picker: p.pickerName, relation: p.relation, link: `${config.publicUrl}/p/${token}`, otp, ttl: settings.otpTtlMin },
+    photoUrl: p.photo ? signedPhotoUrl('pickups', p.photo) : null, // the photo taken at the gate as the WhatsApp header image
   });
   p.message = msg._id;
   // the OTP is inside the WhatsApp message AND goes by SMS (apitxt sendOTP) too, so it reaches the parent either way
@@ -84,7 +86,8 @@ router.post('/', gateStaff, async (req, res) => {
   if (!mongoose.isValidObjectId(b.studentId)) throw new HttpError(400, 'बच्चा नहीं मिला');
   const student = await Student.findById(b.studentId);
   if (!student || !student.active) throw new HttpError(404, 'बच्चा नहीं मिला');
-  const pickerName = str(b.pickerName, 'लेने वाले का नाम', { min: 2, max: 60 });
+  // name is optional (automatic photo at the gate): the parent sees the photo and decides
+  const pickerName = str(b.pickerName, 'लेने वाले का नाम', { min: 2, max: 60, optional: true }) || 'Person at gate / गेट पर आए व्यक्ति';
   const relation = str(b.relation, 'रिश्ता', { max: 40, optional: true });
   if (!b.photo) throw new HttpError(400, 'लेने वाले की फोटो लें');
 

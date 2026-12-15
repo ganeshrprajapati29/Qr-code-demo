@@ -249,6 +249,7 @@ test('made-up demo numbers (90000XXXXX) never use WhatsApp credit; real numbers 
 
 // ---- WhatsApp-only: OTP + staff alerts ----
 const Pickup = require('../src/models/Pickup');
+const Attendance = require('../src/models/Attendance');
 const User = require('../src/models/User');
 const sendOtp = () => fake.calls.filter((c) => c.path.startsWith('/api/sendOTP'));
 
@@ -341,4 +342,28 @@ test('templates with an IMAGE header: default image when the child has no photo;
   assert.equal(calls.length, 2);
   assert.equal(calls[1].header_image_url, 'https://gate.example.test/api/public/wa-header.png');
   assert.equal((await Message.findOne({ kind: 'arrival', to: '9123456781' })).status, 'sent');
+});
+
+test('exit with photo + OTP: guard cannot skip OTP; name optional; gate photo is the WhatsApp header; OTP also by SMS', async () => {
+  await Setting.updateOne({ _id: 'main' }, { $set: { exitOtp: true, dismissalTime: '00:00', repeatGraceMin: 0 } });
+  const admin = await as('admin');
+  const guard = await as('guard');
+  const s = await add(admin);
+  await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200);
+  await Attendance.updateOne({}, { inAt: new Date(Date.now() - 60000) });
+  const scan = (await guard.post('/api/gate/scan').send({ code: s.qr }).expect(200)).body;
+  assert.equal(scan.exitOtp, true);
+  assert.equal(scan.event, 'inside');
+  assert.equal(scan.repeat.morning, false, 'home time -> the app starts photo + OTP by itself');
+  const no = await guard.post('/api/gate/exit').send({ studentId: s.id }).expect(403);
+  assert.equal(no.body.reason, 'EXIT_OTP');
+
+  fake.calls = [];
+  const p = (await guard.post('/api/pickups').send({ studentId: s.id, photo: JPEG }).expect(201)).body.pickup;
+  await notify.flush();
+  const req = wa().find((c) => /PICKUP REQUEST/.test(c.body_params[2]));
+  assert.match(req.body_params[2], /Person at gate/);
+  assert.match(req.header_image_url, /\/api\/public\/m\/pickups\//, 'the photo taken at the gate goes to the parent');
+  assert.equal(sendOtp().length, 1, 'OTP by SMS too');
+  assert.equal(p.status, 'awaiting_parent');
 });

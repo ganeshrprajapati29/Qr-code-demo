@@ -33,7 +33,9 @@ async function state(student, today) {
   const msgs = att ? await Message.find({ student: student._id, kind: { $in: ['arrival', 'exit'] }, createdAt: { $gte: new Date(att.inAt.getTime() - 60000) } }).sort({ createdAt: 1 }) : [];
   const open = await Pickup.findOne({ student: student._id, date: today, status: { $in: pickups.OPEN } }).sort({ createdAt: -1 });
   if (open) await pickups.refresh(open);
+  const s = await Setting.get();
   return {
+    exitOtp: s.exitOtp, // every exit = photo + OTP (no quick "left with parent" for the guard)
     attendance: att ? { inAt: att.inAt, outAt: att.outAt, outMode: att.outMode } : null,
     arrivalMessage: shapeMessage(msgs.find((m) => m.kind === 'arrival')),
     exitMessage: shapeMessage(msgs.find((m) => m.kind === 'exit')),
@@ -137,6 +139,7 @@ router.post('/exit', async (req, res) => {
   const student = await Student.findById(id);
   if (!student || !student.active) throw new HttpError(404, 'बच्चा नहीं मिला');
   const today = dayKey();
+  if (req.user.role === 'guard' && (await Setting.get()).exitOtp) throw new HttpError(403, 'हर निकलने पर फोटो और OTP ज़रूरी है — “फोटो लें और OTP भेजें” दबाएँ', { reason: 'EXIT_OTP' });
   const open = await Pickup.findOne({ student: student._id, date: today, status: { $in: pickups.OPEN } });
   if (open) {
     await pickups.refresh(open);

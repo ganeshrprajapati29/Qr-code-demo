@@ -3,13 +3,16 @@ import { fileToDataUrl, videoToDataUrl } from '../lib/image.js';
 import { t } from '../i18n.jsx';
 
 // Takes a photo: live camera when possible, phone's camera app as fallback.
-export default function Camera({ onPhoto, facing = 'environment' }) {
+// auto = seconds: once the camera is live it counts down and takes the photo by itself (gate exit)
+export default function Camera({ onPhoto, facing = 'environment', auto = 0 }) {
   const video = useRef(null);
   const stream = useRef(null);
   const fileInput = useRef(null);
   const [state, setState] = useState('starting'); // starting | live | error
   const [error, setError] = useState('');
   const [mode, setMode] = useState(facing);
+  const [count, setCount] = useState(0);
+  const taken = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -39,8 +42,28 @@ export default function Camera({ onPhoto, facing = 'environment' }) {
   function snap() {
     const v = video.current;
     if (!v?.videoWidth) return;
+    taken.current = true;
     onPhoto(videoToDataUrl(v));
   }
+  const snapRef = useRef(snap);
+  snapRef.current = snap;
+
+  // automatic photo: 3, 2, 1 … click
+  useEffect(() => {
+    if (!auto || state !== 'live' || taken.current) return undefined;
+    let n = auto;
+    setCount(n);
+    const id = setInterval(() => {
+      n -= 1;
+      if (n > 0) return setCount(n);
+      clearInterval(id);
+      setCount(0);
+      // wait until the video has a picture
+      const tryShot = (k = 0) => { if (video.current?.videoWidth) snapRef.current(); else if (k < 20) setTimeout(() => tryShot(k + 1), 150); };
+      tryShot();
+    }, 1000);
+    return () => clearInterval(id);
+  }, [auto, state, mode]);
 
   async function fromFile(file) {
     if (!file) return;
@@ -56,6 +79,7 @@ export default function Camera({ onPhoto, facing = 'environment' }) {
       <div className="viewer tall">
         <video ref={video} playsInline muted className={state === 'live' ? '' : 'hidden'} />
         {state !== 'live' && <div className="viewer-ph">{state === 'starting' ? <div className="spinner light" /> : <p>{error}</p>}</div>}
+        {state === 'live' && count > 0 && <div className="cam-count" data-testid="cam-count">{count}</div>}
         {state === 'live' && (
           <button className="cam-flip" onClick={() => setMode(mode === 'environment' ? 'user' : 'environment')} aria-label={t('कैमरा बदलें')}>⟲</button>
         )}

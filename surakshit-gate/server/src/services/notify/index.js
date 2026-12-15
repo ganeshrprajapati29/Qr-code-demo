@@ -69,12 +69,12 @@ async function updateStatus(msgOrId, status, { error = '', numberProblem = false
 }
 
 // Creates the message record and sends it in the background (gate screen never waits on the network).
-async function notify({ student, kind, data, pickup = null, to }) {
+async function notify({ student, kind, data, pickup = null, to, photoUrl = null }) {
   const s = await Setting.get();
   const lang = student?.guardianLang === 'en' ? 'en' : 'hi';
   const { text, vars } = texts[kind]({ school: s.schoolName, ...data }, lang);
   const wa = apitxtwa.enabled() && config.messages.provider !== 'demo'
-    ? apitxtwa.build(kind, { student, data, school: s.schoolName, lang, tpl: waTemplates(s), photoUrl: student?.photo && /\.(jpe?g|png)$/i.test(student.photo) ? signedPhotoUrl('students', student.photo) : null })
+    ? apitxtwa.build(kind, { student, data, school: s.schoolName, lang, tpl: waTemplates(s), photoUrl: photoUrl || (student?.photo && /\.(jpe?g|png)$/i.test(student.photo) ? signedPhotoUrl('students', student.photo) : null) })
     : null;
   const way = route(student, wa);
   const msg = await Message.create({ to: to || student.guardianPhone, student: student?._id, pickup, kind, text, lang, vars, provider: way, channels: [way], status: way === 'manual' ? 'pending' : 'queued' });

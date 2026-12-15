@@ -41,6 +41,8 @@ async function reset() {
     { name: 'Teacher 5A', username: 't5a', role: 'teacher', classes: ['5A'], passwordHash: hash },
     { name: 'Guard', username: 'guard', role: 'guard', passwordHash: hash },
   ]);
+  // most tests use the quick "left with parent" button; the photo + OTP exit has its own tests
+  await require('../src/models/Setting').create({ _id: 'main', exitOtp: false });
 }
 
 // logged-in agent that always sends the app header

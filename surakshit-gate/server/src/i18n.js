@@ -61,6 +61,8 @@ const DICT = {
   'यह बच्चा स्कूल की सूची से हटाया जा चुका है।': 'This child has been removed from the school list.',
   'बच्चा नहीं मिला': 'Child not found',
   'इस बच्चे का पिकअप चल रहा है। पहले उसे पूरा या रद्द करें।': 'A pickup is in progress for this child. Complete or cancel it first.',
+  'हर निकलने पर फोटो और OTP ज़रूरी है — “फोटो लें और OTP भेजें” दबाएँ': 'Every exit needs a photo and OTP — tap “Take photo and send OTP”',
+  'Person at gate / गेट पर आए व्यक्ति': 'Person at gate',
   'बच्चा पहले ही निकल चुका है': 'The child has already left',
   'आज इस बच्चे का आना दर्ज नहीं है — पहले कार्ड स्कैन करें': "Today's arrival is not recorded for this child — scan the card first",
   'पिकअप नहीं मिला': 'Pickup not found',

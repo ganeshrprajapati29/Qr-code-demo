@@ -546,4 +546,10 @@ export default {
   "WhatsApp मैसेज अपने आप नहीं गया": "WhatsApp message did not go automatically",
   "फोटो-लिंक और OTP माँ-बाप को WhatsApp पर भेजे गए": "Photo link and OTP sent to the parents on WhatsApp",
   "ये मैसेज WhatsApp API से नहीं जा सके — खोलकर एक-एक भेजें": "These could not go by the WhatsApp API — open and send one by one",
+  "छुट्टी में कार्ड स्कैन होते ही लेने वाले की फोटो + माँ-बाप को OTP (हर निकलने पर)": "At home time, scanning the card takes the photo of the person at the gate + OTP to the parents (every exit)",
+  "फोटो लें और OTP भेजें": "Take photo and send OTP",
+  "कैमरा लेने वाले की तरफ़ करें — फोटो अपने आप खिंचेगी": "Point the camera at the person — the photo is taken automatically",
+  "माँ-बाप को फोटो और OTP भेजा जा रहा है…": "Sending the photo and OTP to the parents…",
+  "फिर से भेजें": "Send again",
+  "ज़रूरी नहीं": "optional",
 };

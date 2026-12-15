@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { get, post } from '../../api.js';
 import Camera from '../../ui/Camera.jsx';
 import { Photo, Spinner, ErrorBox } from '../../ui/bits.jsx';
@@ -10,6 +10,7 @@ const RELATIONS = ['पिता', 'माता', 'चाचा', 'चाची
 export default function NewPickup() {
   const { studentId } = useParams();
   const navigate = useNavigate();
+  const auto = useSearchParams()[0].get('auto') === '1'; // from the gate scan: photo by itself, then OTP straight away
   const [student, setStudent] = useState(null);
   const [photo, setPhoto] = useState('');
   const [name, setName] = useState('');
@@ -26,13 +27,13 @@ export default function NewPickup() {
       .catch((e) => setError(e.message));
   }, [studentId, navigate]);
 
-  async function send(e) {
-    e.preventDefault();
+  async function send(e, img = photo) {
+    e?.preventDefault();
     setError('');
-    if (name.trim().length < 2) return setError(t('लेने वाले का नाम लिखें'));
+    if (name.trim().length === 1) return setError(t('लेने वाले का नाम लिखें'));
     setBusy(true);
     try {
-      const r = await post('/pickups', { studentId, pickerName: name.trim(), relation: relation.trim(), photo });
+      const r = await post('/pickups', { studentId, pickerName: name.trim(), relation: relation.trim(), photo: img });
       navigate(`/gate/pickup/${r.pickup.id}`, { replace: true });
     } catch (err) {
       if (err.body?.pickupId) return navigate(`/gate/pickup/${err.body.pickupId}`, { replace: true });
@@ -52,9 +53,20 @@ export default function NewPickup() {
 
       {!photo ? (
         <>
-          <h2 className="step"><span>1</span> {t('लेने वाले की फोटो लें')}</h2>
-          <Camera onPhoto={setPhoto} />
+          <h2 className="step"><span>1</span> {auto ? t('कैमरा लेने वाले की तरफ़ करें — फोटो अपने आप खिंचेगी') : t('लेने वाले की फोटो लें')}</h2>
+          <Camera onPhoto={(img) => { setPhoto(img); if (auto) send(null, img); }} auto={auto ? 3 : 0} />
         </>
+      ) : auto ? (
+        <div className="card center">
+          <div className="picker-preview"><img src={photo} alt={t('लेने वाले की फोटो')} /></div>
+          {busy ? <p><span className="spinner" /> {t('माँ-बाप को फोटो और OTP भेजा जा रहा है…')}</p> : (
+            <>
+              <ErrorBox error={error} />
+              <button className="btn btn-primary btn-lg" onClick={() => send()}>{t('फिर से भेजें')}</button>
+              <button type="button" className="btn btn-outline btn-sm mt" onClick={() => setPhoto('')}>{t('दोबारा फोटो')}</button>
+            </>
+          )}
+        </div>
       ) : (
         <form onSubmit={send} className="form">
           <h2 className="step"><span>2</span> {t('नाम और रिश्ता लिखें')}</h2>
@@ -63,7 +75,7 @@ export default function NewPickup() {
             <button type="button" className="btn btn-outline btn-sm" onClick={() => setPhoto('')}>{t('दोबारा फोटो')}</button>
           </div>
           <label className="field">
-            <span>{t('लेने वाले का नाम')}</span>
+            <span>{t('लेने वाले का नाम')} <small className="muted">({t('ज़रूरी नहीं')})</small></span>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('जैसे: राकेश कुमार')} maxLength={60} autoFocus />
           </label>
           <div className="field">

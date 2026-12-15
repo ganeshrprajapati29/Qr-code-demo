@@ -15,6 +15,7 @@ const DEFAULTS = {
   leftInsideAfterMin: 30,
   leftInsideEnabled: true,
   weeklyOff: [0],
+  exitOtp: true,
 };
 
 const settingSchema = new mongoose.Schema(
@@ -38,6 +39,8 @@ const settingSchema = new mongoose.Schema(
     leftInsideAfterMin: { type: Number, default: DEFAULTS.leftInsideAfterMin, min: 5, max: 240 },
     leftInsideEnabled: { type: Boolean, default: DEFAULTS.leftInsideEnabled },
     weeklyOff: { type: [Number], default: DEFAULTS.weeklyOff }, // 0 = Sunday ... 6 = Saturday
+    // every exit: camera takes the person's photo at the gate + OTP to the parent (no exit without OTP)
+    exitOtp: { type: Boolean, default: DEFAULTS.exitOtp },
     lastBackupAt: { type: Date, default: null },
     // apitxt WhatsApp template names (Meta-approved) + language code ('' = the only language)
     waTemplates: {
